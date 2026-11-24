@@ -23,6 +23,8 @@ export const GENES = [
   { key: 'symm', label: 'Simetria bilateral', hint: '0 radial · 1 bilateral, com cabeça.' },
   { key: 'toxin', label: 'Toxinas', hint: 'Defesa química contra predadores.' },
   { key: 'xeno', label: 'Xenobiologia', hint: 'Bioquímica exótica: litotrofia, formas cristalinas.' },
+  { key: 'diet', label: 'Dieta', hint: '0 herbívoro (pasta produtores) · 1 carnívoro (caça consumidores).' },
+  { key: 'camo', label: 'Camuflagem', hint: 'Dificulta ser encontrado por predadores.' },
 ];
 export const NG = GENES.length;
 export const G = Object.fromEntries(GENES.map((g, i) => [g.key, i]));
@@ -45,6 +47,7 @@ export const INNOV = [
   { key: 'giant', gene: G.size, th: 0.74, name: 'Gigantismo', root: 'Megal' },
   { key: 'xtol', gene: G.ttol, th: 0.72, name: 'Extremofilia', root: 'Extrem' },
   { key: 'xeno', gene: G.xeno, th: 0.6, name: 'Bioquímica exótica', root: 'Xen' },
+  { key: 'camo', gene: G.camo, th: 0.6, name: 'Camuflagem', root: 'Crypt' },
 ];
 export const INNOV_BY_KEY = Object.fromEntries(INNOV.map((d) => [d.key, d]));
 
@@ -106,7 +109,9 @@ export function phenotype(g, out = {}) {
   const over = Math.max(0, g[G.size] - sizeCap(g[G.multi]));
   out.basal = 0.007 + over * 1.6 + g[G.multi] * 0.008;
   out.moveCost = g[G.motil] * (0.012 + g[G.armor] * 0.02) * (0.6 + g[G.size] * 0.6);
-  out.upkeep = g[G.sense] * 0.006 + g[G.armor] * 0.008 + g[G.toxin] * 0.007 + g[G.limbs] * 0.004 + g[G.branch] * 0.002 + g[G.ttol] * 0.006;
+  out.upkeep = g[G.sense] * 0.006 + g[G.armor] * 0.008 + g[G.toxin] * 0.007 + g[G.limbs] * 0.004 + g[G.branch] * 0.002 + g[G.ttol] * 0.006 + g[G.camo] * 0.004;
+  out.diet = g[G.diet];
+  out.camo = g[G.camo];
   out.speed = g[G.motil] * (0.35 + g[G.limbs] * 0.5 + g[G.symm] * 0.2) * (0.6 + g[G.size] * 0.7);
   out.topt = tempOpt(g[G.topt]);
   out.ttol = tempTol(g[G.ttol]);
@@ -168,13 +173,32 @@ export function presetGenome(kind, planet) {
   const set = (o) => { for (const k in o) g[G[k]] = o[k]; };
   const t = planet ? clamp((planet.baseTemp + 40) / 120) : 0.45;
   set({ size: 0.06, multi: 0.04, photo: 0.1, chemo: 0.1, pred: 0.05, sapro: 0.2, motil: 0.15, sense: 0.05, armor: 0.05,
-    topt: t, ttol: 0.35, terra: 0.03, fecund: 0.6, mut: 0.4, hue: Math.random(), pattern: 0.4, limbs: 0.05, branch: 0.05, symm: 0.1, toxin: 0.02, xeno: 0.02 });
+    topt: t, ttol: 0.35, terra: 0.03, fecund: 0.6, mut: 0.4, hue: Math.random(), pattern: 0.4, limbs: 0.05, branch: 0.05, symm: 0.1, toxin: 0.02, xeno: 0.02, diet: 0.3, camo: 0.05 });
   if (kind === 'micro') set({ sapro: 0.45, chemo: 0.25, photo: 0.15, motil: 0.25, size: 0.04, ttol: 0.45 });
   if (kind === 'plant') set({ photo: 0.55, sapro: 0.05, chemo: 0.02, motil: 0.04, branch: 0.18, multi: 0.16, size: 0.1 });
   if (kind === 'fungus') set({ sapro: 0.62, photo: 0.02, chemo: 0.04, motil: 0.03, branch: 0.3, multi: 0.2, size: 0.09, hue: 0.1 });
-  if (kind === 'animal') set({ pred: 0.42, sapro: 0.12, photo: 0.02, chemo: 0.02, motil: 0.5, sense: 0.18, multi: 0.24, size: 0.12, symm: 0.3 });
+  if (kind === 'animal') set({ diet: 0.55, pred: 0.42, sapro: 0.12, photo: 0.02, chemo: 0.02, motil: 0.5, sense: 0.18, multi: 0.24, size: 0.12, symm: 0.3 });
   if (kind === 'xeno') set({ chemo: 0.55, xeno: 0.5, armor: 0.25, sapro: 0.05, photo: 0.05, motil: 0.12, ttol: 0.6, size: 0.08 });
   return g;
 }
 
 export const cloneG = (g) => Float32Array.from(g);
+
+// Quantos indivíduos reais cada organismo simulado representa (lei de Damuth: densidade ~ massa^-3/4)
+export function indivPerAgent(g, radius = 1) {
+  const L = sizeMeters(g[G.size]);
+  const M = 300 * L * L * L; // kg
+  const producer = g[G.photo] + g[G.chemo] > g[G.pred] + g[G.sapro];
+  const D = 30 * Math.pow(M, -0.75) * (producer ? 8 : 1); // indivíduos por km²
+  const cellArea = 510e6 * radius * radius / (160 * 80);
+  return Math.max(1, D * cellArea * 0.15);
+}
+
+// Garante que genomas antigos (Cofre) tenham todos os genes
+export function upgradeGenome(arr) {
+  const g = new Float32Array(NG);
+  g.set(Array.from(arr).slice(0, NG));
+  if (arr.length <= G.diet) g[G.diet] = arr[G.pred] > 0.3 ? 0.6 : 0.3;
+  if (arr.length <= G.camo) g[G.camo] = 0.05;
+  return g;
+}

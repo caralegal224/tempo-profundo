@@ -1,12 +1,12 @@
 // Motor de simulação: ambiente planetário + agentes + filogenia + eventos + máquina do tempo.
 import { RNG, clamp, lerp, fmtYears } from './util.js';
 import { HW, HH, GW, GH, derive, seaLevelFor, generateTerrain, generateVents, stampElevation, STARS } from './planet.js';
-import { NG, G, phenotype, geneDistance, mutate, innovationsOf, INNOV_BY_KEY, kindOf, cloneG, speciesColor } from './genome.js';
+import { indivPerAgent, NG, G, phenotype, geneDistance, mutate, innovationsOf, INNOV_BY_KEY, kindOf, cloneG, speciesColor } from './genome.js';
 import { makeGenusName, makeEpithet, makeCommonName, cladeName } from './taxonomy.js';
 
 export const MAX = 4200;
-const NP = 22;
-const P_ = { pe: 0, ce: 1, re: 2, se: 3, size: 4, tempo: 5, basal: 6, move: 7, upkeep: 8, speed: 9, topt: 10, ttol: 11, terra: 12, life: 13, litter: 14, mut: 15, disp: 16, def: 17, sense: 18, motil: 19, toxin: 20, fec: 21 };
+const NP = 24;
+const P_ = { pe: 0, ce: 1, re: 2, se: 3, size: 4, tempo: 5, basal: 6, move: 7, upkeep: 8, speed: 9, topt: 10, ttol: 11, terra: 12, life: 13, litter: 14, mut: 15, disp: 16, def: 17, sense: 18, motil: 19, toxin: 20, fec: 21, diet: 22, camo: 23 };
 
 // Cada passo pode conter subpassos internos; a evolução acompanha o tempo geológico de cada subpasso.
 export const TIME_SCALES = [
@@ -88,6 +88,7 @@ export class World {
     for (let i = 0; i < this.nutr.length; i++) { this.nutr[i] = this.nutCap[i]; this.org[i] = this.land[i] ? 0.1 : 0.7 + 1.6 * Math.exp(-this.depth[i] * 4) + this.vent[i] * 1.5; }
     this.flags = {};
     this.popWindow = [];
+    this.feeding = new Map(); this.detFlux = new Map(); this.web = { edges: [] };
     this.lastSnapElev = null;
     this.updateClimate();
   }
@@ -220,7 +221,7 @@ export class World {
     P[o + P_.upkeep] = ph.upkeep; P[o + P_.speed] = ph.speed; P[o + P_.topt] = ph.topt; P[o + P_.ttol] = ph.ttol;
     P[o + P_.terra] = ph.terra; P[o + P_.life] = ph.lifespan; P[o + P_.litter] = ph.litter; P[o + P_.mut] = ph.mut;
     P[o + P_.disp] = ph.disperse; P[o + P_.def] = ph.defense; P[o + P_.sense] = g[G.sense]; P[o + P_.motil] = g[G.motil];
-    P[o + P_.toxin] = g[G.toxin]; P[o + P_.fec] = g[G.fecund];
+    P[o + P_.toxin] = g[G.toxin]; P[o + P_.fec] = g[G.fecund]; P[o + P_.diet] = g[G.diet]; P[o + P_.camo] = g[G.camo];
   }
 
   kill(i, toDetritus = 1) {
@@ -414,20 +415,26 @@ export class World {
       if (se > 0.01) {
         const take = Math.min(this.detr[c], se * 0.06);
         this.detr[c] -= take;
+        if (take > 0) { const sid = this.asp[i]; this.detFlux.set(sid, (this.detFlux.get(sid) || 0) + take); }
         const osm = se * Math.min(1.5, this.org[c]) * 0.2 * (1.2 - size);
         gain += take * 1.3 * o2f + osm; this.org[c] = Math.max(0, this.org[c] - osm * 0.3);
       }
-      // predação
+      // predação e pastejo
       const re = P[o + P_.re];
       if (re > 0.04 && this.aen[i] < 0.8 && rng.next() < 0.5 + P[o + P_.sense] * 0.5) {
-        let j = this.head[c], tries = 0, best = -1, bestV = 0;
-        while (j >= 0 && tries < 7) {
+        const diet = P[o + P_.diet], sense = P[o + P_.sense];
+        let j = this.head[c], tries = 0, best = -1, bestV = 0, bestProd = false, bestGraze = false;
+        while (j >= 0 && tries < 8) {
           if (j !== i && this.alive[j]) {
             const oj = j * NP;
             const sj = P[oj + P_.size];
-            if (sj <= size + 0.16 && (this.asp[j] !== this.asp[i] || rng.next() < 0.05)) {
-              const v = 0.3 + this.aen[j] + sj - P[oj + P_.def] * 0.8;
-              if (v > bestV) { bestV = v; best = j; }
+            const isProd = P[oj + P_.pe] + P[oj + P_.ce] > P[oj + P_.re] + P[oj + P_.se];
+            const graze = isProd && sj > size + 0.16;
+            if ((sj <= size + 0.16 || graze) && (this.asp[j] !== this.asp[i] || rng.next() < 0.03)) {
+              const pref = isProd ? 1 - diet : diet;
+              const seen = 1 - P[oj + P_.camo] * 0.65 * (1 - sense * 0.5);
+              const v = (0.3 + this.aen[j] + sj * 0.5 - P[oj + P_.def] * 0.8) * (0.15 + pref) * seen;
+              if (v > bestV) { bestV = v; best = j; bestProd = isProd; bestGraze = graze; }
             }
             tries++;
           }
@@ -435,14 +442,27 @@ export class World {
         }
         if (best >= 0) {
           const ob = best * NP;
-          const sizeAdv = clamp(1 + (size - P[ob + P_.size]) * 3, 0.25, 1.6);
-          const evade = P[ob + P_.motil] * P[ob + P_.sense] * 0.5;
-          const pS = re * 2.6 * (0.45 + P[o + P_.sense] * 0.55) * (1 - P[ob + P_.def]) * (1 - evade) * sizeAdv;
+          const sizeAdv = bestGraze ? 1 : clamp(1 + (size - P[ob + P_.size]) * 3, 0.25, 1.6);
+          const evade = bestProd ? 0 : P[ob + P_.motil] * P[ob + P_.sense] * 0.5;
+          const crowd = this.dens[c] - 1, fr = crowd / (crowd + 1.2); // resposta funcional: presas raras são difíceis de achar
+          const pS = re * 2.6 * (0.45 + sense * 0.55) * (1 - P[ob + P_.def]) * (1 - evade) * sizeAdv * fr * (1 - P[ob + P_.camo] * 0.5);
           if (rng.next() < pS) {
-            gain += (Math.max(0, this.aen[best]) * 0.7 + 0.32 + P[ob + P_.size] * 0.5) * (0.5 + re * 1.4) * o2f;
+            const digest = bestProd ? 1 - diet * 0.55 : 0.45 + diet * 0.55;
+            let got;
+            if (bestGraze) {
+              const bite = Math.min(Math.max(0, this.aen[best]), 0.2 + size * 0.3);
+              this.aen[best] -= bite + 0.04;
+              got = (bite * 0.9 + 0.1) * digest * (0.5 + re * 1.4) * o2f;
+              if (this.aen[best] <= 0) this.kill(best, 0.35);
+            } else {
+              got = (Math.max(0, this.aen[best]) * 0.7 + 0.32 + P[ob + P_.size] * 0.5) * digest * (0.5 + re * 1.4) * o2f;
+              this.kill(best, 0.35);
+            }
+            gain += got;
             const tox = P[ob + P_.toxin];
             if (tox > 0.25) this.aen[i] -= (tox - 0.2) * 0.6 * (1 - P[o + P_.toxin] * 0.6);
-            this.kill(best, 0.35);
+            const key = this.asp[i] * 1e6 + this.asp[best];
+            this.feeding.set(key, (this.feeding.get(key) || 0) + got);
           }
         }
       }
@@ -548,6 +568,9 @@ export class World {
       }
     }
     this.living = living;
+    this.computeWeb();
+    let real = 0; for (const sp of this.species) if (sp.pop > 0) { sp.popReal = sp.pop * indivPerAgent(sp.mean, this.planet.radius); real += sp.popReal; } else sp.popReal = 0;
+    this.realPop = real;
     // detecção de extinção em massa
     this.popWindow.push(living);
     if (this.popWindow.length > 12) this.popWindow.shift();
@@ -559,6 +582,37 @@ export class World {
     }
     if (this.count === 0 && ns > 0 && !this.flags.dead) { this.flags.dead = 1; this.addLog('extinção', 'A vida se extinguiu neste planeta.'); this.emit('allDead'); }
     if (this.count > 0) this.flags.dead = 0;
+  }
+
+  // Teia alimentar: fluxos recentes entre espécies e nível trófico
+  computeWeb() {
+    const sp = this.species;
+    const inflow = new Map();
+    const edges = [];
+    for (const [key, v] of this.feeding) {
+      const pred = Math.floor(key / 1e6), prey = key - pred * 1e6;
+      const nv = v * 0.85;
+      if (nv < 0.02 || !sp[pred] || !sp[prey] || sp[pred].pop === 0) { this.feeding.delete(key); continue; }
+      this.feeding.set(key, nv);
+      edges.push({ pred, prey, flux: nv });
+      let a = inflow.get(pred); if (!a) inflow.set(pred, a = []); a.push([prey, nv]);
+    }
+    for (const [k, v] of this.detFlux) { const nv = v * 0.85; if (nv < 0.02 || !sp[k] || sp[k].pop === 0) this.detFlux.delete(k); else this.detFlux.set(k, nv); }
+    for (const s of sp) if (s.pop > 0) s.tl = 1;
+    for (let it = 0; it < 4; it++) {
+      for (const s of sp) {
+        if (s.pop === 0) continue;
+        const m = s.mean;
+        const autot = m[G.photo] + m[G.chemo] > m[G.pred] + m[G.sapro];
+        const inn = inflow.get(s.id), det = this.detFlux.get(s.id) || 0;
+        let tot = det, acc = det * 1.5;
+        if (inn) for (const [prey, f] of inn) { tot += f; acc += f * ((sp[prey].tl || 1) + 1); }
+        s.tl = tot > 0 && !autot ? acc / tot : autot ? 1 : (m[G.pred] > m[G.sapro] ? 2.5 : 1.5);
+      }
+    }
+    for (const s of sp) if (s.pop > 0) { const inn = inflow.get(s.id) || []; inn.sort((a, b) => b[1] - a[1]); s.prey = inn.slice(0, 6).map((x) => x[0]); s.detritivore = (this.detFlux.get(s.id) || 0) > 0.05; }
+    edges.sort((a, b) => b.flux - a.flux);
+    this.web = { edges: edges.slice(0, 400) };
   }
 
   // Especiação populacional: um grupo de membros que divergiu da média vira espécie-filha
@@ -659,6 +713,7 @@ export class World {
     const k = this.snapshots.indexOf(s);
     if (k >= 0) this.snapshots.length = k + 1;
     this.popWindow = [];
+    this.feeding = new Map(); this.detFlux = new Map();
     this.updateClimate();
     this.housekeeping();
     this.emit('restored', s);

@@ -21,7 +21,25 @@ Cada versão menor tem um **nome** e uma lista dividida em três partes: **Adiç
 
 ## Histórico
 
-### 1.1 — Tempo Profundo *(atual · primeiro envio ao GitHub)*
+### 1.2 — Teia Alimentar *(atual)*
+**Adições**
+- **Descer à superfície:** botão "Descer" (escolha um ponto no mapa ou no globo) e "Descer até aqui" no inspetor. Mostra terreno, céu com hora local e sol da estrela do planeta, ou o fundo do mar com luz que diminui com a profundidade (no abismo, só pontos bioluminescentes). As criaturas aparecem em escala real, se movem e podem ser clicadas para inspeção.
+- **Quatro escalas de observação:** Microscópio (0,8 mm de campo, campo escuro com ocular), Lupa (4 cm), Solo (3 m) e Paisagem (120 m), com régua de escala. Organismos pequenos demais viram pontos; os grandes demais são avisados.
+- **Teia alimentar:** o jogo registra quem come quem e calcula o nível trófico de cada espécie. Novo modo "Teia alimentar" no atlas, com produtores embaixo, consumidores acima e a matéria morta ligada aos decompositores.
+- **Novos genes:** Dieta (herbívoro ↔ carnívoro) e Camuflagem, com a nova inovação Camuflagem (clado Crypto-).
+- **População realista:** cada organismo simulado representa uma população local estimada pelo tamanho corporal (lei de Damuth). Micróbios chegam a trilhões, animais grandes a milhares. O inspetor e o atlas mostram a população estimada e quantos são simulados.
+- Botões **População ×2** e **População ÷2** no inspetor.
+
+**Melhorias**
+- Herbívoros pastam plantas maiores que eles sem matá-las; carnívoros digerem melhor presas animais.
+- Predação depende da densidade de presas, o que estabiliza os ciclos de predador e presa.
+- Inspetor mostra nível trófico, papel ecológico (produtor, herbívoro, predador, decompositor…) e as principais presas.
+
+**Mudanças**
+- O Cofre da Vida converte criaturas guardadas em versões anteriores para o genoma novo.
+- Nomes populares não repetem mais a cor ("Colônia-verde-verde").
+
+### 1.1 — Tempo Profundo *(primeiro envio ao GitHub)*
 **Mudanças**
 - A evolução passou a acompanhar o tempo geológico. Mutações acumulam pela raiz do tempo de cada passo: em horas, dias ou meses não surgem espécies novas; em milhões de anos a evolução é intensa.
 - As escalas de 10 Ma e 100 Ma rodam vários subpassos internos, então o mesmo intervalo de tempo produz resultados parecidos em qualquer escala.
@@ -51,14 +69,14 @@ Os nomes e conteúdos abaixo são uma proposta e podem mudar a qualquer momento.
 
 | Versão | Nome proposto | Foco |
 |---|---|---|
-| 1.2 | Teia Alimentar | Equilíbrio ecológico: predadores e presas mais estáveis, herbivoria, cadeias tróficas visíveis |
+| ~~1.2~~ | ~~Teia Alimentar~~ | Lançada |
 | 1.3 | Deriva | Placas tectônicas e deriva continental ao longo de centenas de milhões de anos |
 | 1.4 | Simbiose | Endossimbiose, líquens, parasitismo e mutualismo como eventos evolutivos |
 | **1.5** | Arquivo | Salvar e carregar partidas inteiras; exportar e importar o Cofre da Vida · **envio ao GitHub** |
 | 1.6 | Biomas | Biomas emergentes (florestas, recifes, desertos) com efeito no clima e no som |
 | 1.7 | Comportamento | Bandos, migração, territórios e cuidado parental |
 | 1.8 | Sexo e Seleção | Reprodução sexuada, seleção sexual e ornamentos |
-| 1.9 | Observatório | Gráficos de populações, comparação entre espécies, modo foto |
+| 1.9 | Observatório | Gráficos de populações, comparação entre espécies, modo foto integrado à visão de superfície e ao microscópio |
 | **2.0** | Inteligência | Comportamento complexo, ferramentas e o surgimento de espécies inteligentes · **envio ao GitHub** |
 
 ## Como registrar uma versão nova

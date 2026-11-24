@@ -163,7 +163,8 @@ export function makeCommonName(g, rng, ctx = {}) {
 
   const parts = [noun];
   const l = g[G.pattern];
-  if (rng.chance(0.75)) parts.push(l < 0.12 ? 'negro' : l > 0.9 ? 'pálido' : COLOR_PT[Math.floor(g[G.hue] * 9.999)]);
+  const cw = l < 0.12 ? 'negro' : l > 0.9 ? 'pálido' : COLOR_PT[Math.floor(g[G.hue] * 9.999)];
+  if (rng.chance(0.75) && !noun.includes(cw)) parts.push(cw);
   const tails = [];
   if (ctx.vent) tails.push('das-fontes');
   if (ctx.tidal) tails.push('das-marés');
@@ -180,7 +181,7 @@ export function makeCommonName(g, rng, ctx = {}) {
 
 export function cladeName(innovKey, kind, rootOverride, taken, rng) {
   const roots = {
-    multi: 'Metacyto', photo: 'Chloro', chemo: 'Litho', pred: 'Phago', sapro: 'Hypho', motil: 'Kineto',
+    multi: 'Metacyto', camo: 'Crypto', photo: 'Chloro', chemo: 'Litho', pred: 'Phago', sapro: 'Hypho', motil: 'Kineto',
     sense: 'Ophthalmo', armor: 'Ostraco', terra: 'Geo', limbs: 'Arthro', branch: 'Clado', symm: 'Bilatero',
     toxin: 'Toxo', giant: 'Megalo', xtol: 'Extremo', xeno: 'Xeno',
   };

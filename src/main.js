@@ -1,13 +1,14 @@
 import { randomPlanet, derive, planetName, newMoon, STARS, GW, GH, HW, HH, seaLevelFor, generateTerrain, generateVents } from './planet.js';
 import { World, TIME_SCALES, EVENT_TYPES, MAX, NP, P_ } from './sim.js';
-import { GENES, G, NG, INNOV, KINDS, presetGenome, phenotype, sizeMeters, fmtSize, tempOpt, kindOf, speciesColor, cloneG, innovationsOf } from './genome.js';
+import { GENES, G, NG, INNOV, KINDS, presetGenome, upgradeGenome, phenotype, sizeMeters, fmtSize, tempOpt, kindOf, speciesColor, cloneG, innovationsOf } from './genome.js';
 import { makeGenusName, makeEpithet, makeCommonName, higherTaxa } from './taxonomy.js';
 import { SurfacePainter, SW, SH } from './surface.js';
 import { Map2D, drawGlyph } from './map2d.js';
 import { View3D } from './view3d.js';
+import { GroundView, GROUND_SCALES, scaleFor } from './ground.js';
 import { buildCreature } from './creature.js';
 import { AudioEngine, voiceFor } from './audio.js';
-import { RNG, clamp, fmtYears, fmtInt, hsl2rgb } from './util.js';
+import { RNG, clamp, fmtYears, fmtInt, fmtBig, hsl2rgb } from './util.js';
 const THREE = window.THREE;
 
 const $ = (s) => document.querySelector(s);
@@ -24,7 +25,7 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
   return e;
 }
-export const VERSION = '1.1', VERSION_NAME = 'Tempo Profundo';
+export const VERSION = '1.2', VERSION_NAME = 'Teia Alimentar';
 const SPEEDS = { 1: 3, 2: 8, 3: 16, 4: 32, 5: 64 };
 const KIND_DESC = {
   micro: 'Uma célula simples que absorve matéria orgânica dissolvida e um pouco de energia química. O ponto de partida mais versátil.',
@@ -34,6 +35,15 @@ const KIND_DESC = {
   xeno: 'Bioquímica que não segue as regras: vive de minerais e calor, tolera extremos e cresce em formas cristalinas. Prospera junto às fontes termais.',
 };
 const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+function trophicName(sp) {
+  const tl = sp.tl || 1, m = sp.mean;
+  if (tl < 1.3) return m[G.chemo] > m[G.photo] ? 'quimiossintetizante' : 'produtor';
+  if (sp.detritivore && !(sp.prey || []).length) return 'decompositor';
+  if (tl < 2.4) return m[G.diet] < 0.45 ? 'herbívoro' : 'consumidor primário';
+  if (tl < 3.3) return 'predador';
+  return 'superpredador';
+}
 
 class Specimen {
   constructor() {
@@ -87,6 +97,7 @@ class App {
     this.painter.compose();
     this.map = new Map2D($('#c2d'), this.world, this.painter);
     this.v3 = new View3D($('#c3d'), this.world, this.painter);
+    this.ground = new GroundView($('#cground'), this.world, this.painter);
     this.audio = new AudioEngine();
     this.view = '3d'; this.started = false; this.paused = false; this.speed = 2; this.acc = 0;
     this.tool = 'observe'; this.pending = null; this.sel = null; this.follow = false;
@@ -113,6 +124,7 @@ class App {
     const c = $('#c2d'); c.width = w * dpr; c.height = hh * dpr;
     this.map.resize(w, hh, dpr); this.map.clampView();
     this.v3.resize(w, hh, dpr);
+    this.ground.resize(w, hh, dpr);
     this.drawTimeline();
   }
   makeGrain() {
@@ -212,15 +224,18 @@ class App {
 
   // ---------- Visões ----------
   setView(v, silent) {
+    if (v === 'ground' && this.view !== 'ground' && !silent) { this.setPending({ type: 'descend' }, 'Clique no ponto do planeta onde quer descer'); this.sfx('ui'); $$('#viewseg button').forEach((b) => b.classList.toggle('on', b.dataset.view === 'ground')); return; }
+    if (v !== 'ground') this.lastOrbitView = v;
     this.view = v;
-    $('#c2d').hidden = v !== '2d'; $('#c3d').hidden = v !== '3d';
+    $('#c2d').hidden = v !== '2d'; $('#c3d').hidden = v !== '3d'; $('#cground').hidden = v !== 'ground';
+    $('#ground-hud').hidden = v !== 'ground'; $('#ground-bar').hidden = v !== 'ground'; $('#scope').hidden = v !== 'ground' || !this.ground.micro;
     $$('#viewseg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     if (!silent) this.sfx('panel', { open: v === '3d' });
   }
 
   // ---------- Entrada ----------
   bindInput() {
-    const c2 = $('#c2d'), c3 = $('#c3d');
+    const c2 = $('#c2d'), c3 = $('#c3d'), cg = $('#cground');
     const ptrs = new Map();
     let down = null, pinch = null;
     const start = (e, cv) => {
@@ -234,7 +249,7 @@ class App {
       if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch && ptrs.size === 2) {
         const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (cv === c2) this.map.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); else this.v3.targetDist = clamp(this.v3.targetDist * pinch / d, 1.04, 7);
+        if (cv === cg) this.ground.targetDist = clamp(this.ground.targetDist * pinch / d, 3, 60); else if (cv === c2) this.map.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / pinch); else this.v3.targetDist = clamp(this.v3.targetDist * pinch / d, 1.04, 7);
         pinch = d; return;
       }
       this.hoverAt(e.clientX, e.clientY, cv);
@@ -242,7 +257,9 @@ class App {
       const dx = e.clientX - down.lx, dy = e.clientY - down.ly;
       down.moved += Math.abs(dx) + Math.abs(dy); down.lx = e.clientX; down.ly = e.clientY;
       if (down.sculpt) { this.sculptAt(e.clientX, e.clientY, false); return; }
-      if (cv === c2) {
+      if (cv === cg) {
+        this.ground.yaw -= dx * 0.006; this.ground.pitch += dy * 0.005; this.ground.vyaw = -dx * 0.006 / 0.016 * 0.25;
+      } else if (cv === c2) {
         const s = this.map.scale; this.map.cx -= dx / (SW * s); this.map.cy -= dy / (SH * s); this.map.clampView();
         if (down.moved > 6) this.follow = false;
       } else {
@@ -260,7 +277,7 @@ class App {
       if (down.moved < 6) this.clickAt(e.clientX, e.clientY, cv);
       down = null;
     };
-    for (const cv of [c2, c3]) {
+    for (const cv of [c2, c3, cg]) {
       cv.addEventListener('pointerdown', (e) => start(e, cv));
       cv.addEventListener('pointermove', (e) => move(e, cv));
       cv.addEventListener('pointerup', (e) => end(e, cv));
@@ -268,12 +285,13 @@ class App {
       cv.addEventListener('contextmenu', (e) => e.preventDefault());
     }
     c2.addEventListener('wheel', (e) => { e.preventDefault(); this.map.zoomAt(e.clientX, e.clientY, Math.pow(1.0018, -e.deltaY)); }, { passive: false });
+    cg.addEventListener('wheel', (e) => { e.preventDefault(); const g = this.ground; g.targetDist = clamp(g.targetDist * Math.pow(1.0015, e.deltaY), 3, 60); }, { passive: false });
     c3.addEventListener('wheel', (e) => { e.preventDefault(); const d = this.v3.targetDist; this.v3.targetDist = clamp(1 + (d - 1) * Math.pow(1.0016, e.deltaY), 1.035, 7); }, { passive: false });
     addEventListener('keydown', (e) => {
       if (e.target.closest('input, [contenteditable], select, textarea')) return;
       if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
-      else if (e.key === 'Escape') { if (this.pending) this.cancelPending(); else if (!$('#atlas').hidden) this.closeAtlas(); else if ($('#inspector').classList.contains('open')) this.deselect(); else this.closeDrawer(); }
-      else if (e.key === 'Tab' || e.key === 'v') { e.preventDefault(); if (this.started) this.setView(this.view === '2d' ? '3d' : '2d'); }
+      else if (e.key === 'Escape') { if (this.pending) this.cancelPending(); else if (this.view === 'ground') this.exitGround(); else if (!$('#atlas').hidden) this.closeAtlas(); else if ($('#inspector').classList.contains('open')) this.deselect(); else this.closeDrawer(); }
+      else if (e.key === 'Tab' || e.key === 'v') { e.preventDefault(); if (this.started && this.view !== 'ground') this.setView(this.view === '2d' ? '3d' : '2d'); }
       else if (e.key === '+' || e.key === '=' || e.key === ']') this.changeScale(1);
       else if (e.key === '-' || e.key === '[') this.changeScale(-1);
       else if (/^[1-5]$/.test(e.key)) this.setSpeed(+e.key);
@@ -295,6 +313,11 @@ class App {
 
   clickAt(x, y, cv) {
     if (!this.started) return;
+    if (cv === $('#cground')) {
+      const o = this.ground.pick(x, y, cv.getBoundingClientRect());
+      if (o) { const w = this.world; if (w.alive[o.agent] && w.aid[o.agent] === o.aid) this.selectAgent(o.agent); else this.selectSpecies(o.sid); }
+      return;
+    }
     const uv = this.screenToUV(x, y, cv);
     if (!uv) return;
     const [u, v] = uv;
@@ -302,6 +325,26 @@ class App {
     // seleção
     const i = this.world.nearestAgent(u * GW, v * GH, cv === $('#c2d') ? Math.max(0.8, 14 / (SW / GW * this.map.scale)) : 2.5);
     if (i >= 0) this.selectAgent(i); else if (this.sel) this.deselect();
+  }
+
+  // ---------- Superfície ----------
+  enterGround(u, v, scaleIdx, focusSid) {
+    this.ground.enter(u, v, scaleIdx, focusSid);
+    this.setView('ground', true);
+    this.buildGroundScales();
+    this.updateGroundHud({ nightVisible: 0, displayYears: this.world.years });
+    this.sfx('milestone');
+  }
+  exitGround() { this.setView(this.lastOrbitView || '2d'); }
+  buildGroundScales() {
+    const box = $('#gh-scales'); box.innerHTML = '';
+    GROUND_SCALES.forEach((s, k) => box.append(h('button', { class: k === this.ground.scaleIdx ? 'on' : '', onclick: () => { this.ground.setScale(k); this.buildGroundScales(); $('#scope').hidden = !this.ground.micro; this.sfx('scale', { idx: k * 2 }); } }, s.label)));
+    $('#scope').hidden = !this.ground.micro;
+  }
+  updateGroundHud(opts) {
+    const i = this.ground.info(opts);
+    $('#gh-where').textContent = i.where + (i.time ? ' · ' + i.time : '');
+    $('#gh-note').textContent = i.note; $('#gh-bar').textContent = i.bar;
   }
 
   // ---------- Esculpir ----------
@@ -327,7 +370,7 @@ class App {
     this.pending = p;
     const mh = $('#modehint'); mh.hidden = false; mh.textContent = hint + ' · Esc cancela';
   }
-  cancelPending() { this.pending = null; $('#modehint').hidden = true; this.map.brush = null; }
+  cancelPending() { this.pending = null; $$('#viewseg button').forEach((b) => b.classList.toggle('on', b.dataset.view === this.view)); $('#modehint').hidden = true; this.map.brush = null; }
   executePending(u, v) {
     const p = this.pending, w = this.world;
     if (p.type === 'seed') {
@@ -341,6 +384,9 @@ class App {
       if (!p.keep) this.cancelPending();
       this.painter.compose();
       this.refreshDrawer();
+    } else if (p.type === 'descend') {
+      this.cancelPending();
+      this.enterGround(u, v);
     } else if (p.type === 'event') {
       this.fireEvent(p.ev, { ...p.opts, u, v });
       this.cancelPending();
@@ -372,7 +418,7 @@ class App {
     $('#drawer-x').onclick = () => { this.closeDrawer(); this.sfx('panel', { open: false }); };
     $('#insp-x').onclick = () => this.deselect();
     $('#atlas-x').onclick = () => this.closeAtlas();
-    $$('#viewseg button').forEach((b) => b.onclick = () => this.setView(b.dataset.view));
+    $$('#viewseg button').forEach((b) => b.onclick = () => { if (b.dataset.view === 'ground' && this.view === 'ground') return; this.setView(b.dataset.view); });
     $$('#layerseg button').forEach((b) => b.onclick = () => { const k = b.dataset.layer; this.layers[k] = !this.layers[k]; b.classList.toggle('on', this.layers[k]); this.sfx('ui', { pitch: this.layers[k] ? 1.2 : 0.9 }); });
     $('#sound-btn').onclick = () => { $('#mixer').hidden = !$('#mixer').hidden; this.sfx('panel', { open: !$('#mixer').hidden }); };
     for (const k of ['master', 'music', 'amb', 'sfx', 'ui']) {
@@ -382,6 +428,7 @@ class App {
       el.oninput = () => { $('#mv-' + k).textContent = el.value; this.audio.setLevel(k, el.value / 100); const m = LS.get('tp.mix', {}); m[k] = el.value / 100; LS.set('tp.mix', m); };
     }
     $('#mute-btn').onclick = () => { this.audio.setMuted(!this.audio.muted); $('#mute-btn').textContent = this.audio.muted ? 'Ativar som' : 'Silenciar'; };
+    $('#gh-exit').onclick = () => this.exitGround();
     $('#t-play').onclick = () => this.togglePause();
     $('#t-step').onclick = () => { if (!this.paused) this.togglePause(); this.world.step(); this.painter.compose(); this.sfx('ui'); };
     $('#t-back').onclick = () => this.rewindStep();
@@ -392,6 +439,7 @@ class App {
     $('#g-edit').onclick = async () => { await this.audio.init(); this.setTool('planet'); };
     $('#g-start').onclick = () => this.start(true);
     $('#g-empty').onclick = () => this.start(false);
+    $$('#atlas-mode button').forEach((b) => b.onclick = () => { $$('#atlas-mode button').forEach((x) => x.classList.toggle('on', x === b)); this.atlasMode = b.dataset.m; this.renderAtlas(); this.sfx('ui'); });
     $$('#atlas-filter button').forEach((b) => b.onclick = () => { $$('#atlas-filter button').forEach((x) => x.classList.toggle('on', x === b)); this.atlasFilter = b.dataset.f; this.renderAtlas(); });
     $('#atlas-search').oninput = () => this.renderAtlas();
     this.bindTimeline();
@@ -575,7 +623,7 @@ class App {
     this.refreshDrawer();
   }
   seedFromVault(v) {
-    const g = Float32Array.from(v.genome);
+    const g = upgradeGenome(v.genome);
     this.setPending({ type: 'seed', genome: g, count: 14, genus: v.genus, epithet: v.epithet, common: v.common, origin: 'Cofre da Vida' }, `Clique para soltar ${v.common}`);
     this.sfx('ui');
   }
@@ -584,7 +632,7 @@ class App {
     if (!this.vault.length) { out.push(h('p', { class: 'hint', style: 'color:var(--faint)' }, 'O cofre está vazio.')); return out; }
     const l = h('div', { class: 'list' });
     for (const v of this.vault) {
-      const g = Float32Array.from(v.genome), col = speciesColor(g, this.planet.star);
+      const g = upgradeGenome(v.genome), col = speciesColor(g, this.planet.star);
       const cv = h('canvas', { width: 80, height: 60, style: 'width:56px;height:42px;float:right' });
       const delBtn = h('button', { class: 'btn small danger' }, 'Excluir');
       delBtn.onclick = () => {
@@ -708,6 +756,9 @@ class App {
       isAgent ? followB : null, filtB,
       h('button', { class: 'btn small', onclick: () => this.saveToVault({ genus: w.genera[sp.genus].name, epithet: sp.epithet, common: sp.common, genome: [...g] }) }, 'Guardar no Cofre'),
       h('button', { class: 'btn small', onclick: () => { this.openAtlas(sp.id); } }, 'Linhagem'),
+      isAgent ? h('button', { class: 'btn small', title: 'Desce até a superfície onde este indivíduo vive', onclick: () => { const i = this.sel.i; this.enterGround(w.ax[i] / GW, w.ay[i] / GH, scaleFor(sizeMeters(w.genomeOf(i)[G.size])), w.asp[i]); } }, 'Descer até aqui') : null,
+      h('button', { class: 'btn small', title: 'Clona cada membro vivo ao lado dele', onclick: () => this.scalePopulation(sp.id, 2) }, 'População ×2'),
+      h('button', { class: 'btn small', title: 'Remove metade dos membros ao acaso', onclick: () => this.scalePopulation(sp.id, 0.5) }, 'População ÷2'),
       isAgent ? h('button', { class: 'btn small', onclick: () => { const i = this.sel.i; for (let k = 0; k < 6; k++) w.spawn(cloneG(w.genomeOf(i)), w.ax[i] + Math.random() * 2 - 1, w.ay[i] + Math.random() * 2 - 1, w.asp[i], 0.7); this.sfx('seed'); } }, 'Clonar ×6') : null,
       isAgent ? h('button', { class: 'btn small danger', onclick: () => { w.kill(this.sel.i); this.sfx('ui', { pitch: 0.6 }); this.refreshInspector(true); } }, 'Remover') : null,
     ));
@@ -743,7 +794,7 @@ class App {
     }
     body.append(h('div', { class: 'label' }, isAgent ? 'Traços (clique para adicionar ou remover)' : 'Traços da espécie'), chips);
     // genes
-    const groups = [['Metabolismo', ['photo', 'chemo', 'pred', 'sapro']], ['Corpo', ['size', 'multi', 'motil', 'sense', 'armor', 'limbs', 'branch', 'symm', 'toxin']], ['Ambiente', ['topt', 'ttol', 'terra']], ['Reprodução e aparência', ['fecund', 'mut', 'hue', 'pattern', 'xeno']]];
+    const groups = [['Metabolismo e dieta', ['photo', 'chemo', 'pred', 'sapro', 'diet']], ['Corpo e defesa', ['size', 'multi', 'motil', 'sense', 'armor', 'camo', 'limbs', 'branch', 'symm', 'toxin']], ['Ambiente', ['topt', 'ttol', 'terra']], ['Reprodução e aparência', ['fecund', 'mut', 'hue', 'pattern', 'xeno']]];
     for (const [title, keys] of groups) {
       const d = h('details', { class: 'genes' }, h('summary', { class: 'label' }, title));
       for (const k of keys) { const gi = G[k]; d.append(this.geneRow(gi, g[gi], (v) => { const ng = cloneG(g); ng[gi] = v; this.applyGenome(ng, [gi], true); })); }
@@ -778,7 +829,8 @@ class App {
     const rows = [
       ['Tamanho', fmtSize(sizeMeters(g[G.size]))], ['Forma', KINDS[kindOf(g)].label],
       ['Alimenta-se de', diet], ['Temp. ideal', `${ph.topt.toFixed(0)} °C ±${(ph.ttol / 2).toFixed(0)}`],
-      ['População', fmtInt(sp.pop)], ['Pico', fmtInt(sp.peak)],
+      ['População estimada', fmtBig(sp.popReal || 0)], ['Simulados', `${fmtInt(sp.pop)} (pico ${fmtInt(sp.peak)})`],
+      ['Nível trófico', sp.pop > 0 ? `${(sp.tl || 1).toFixed(1)} · ${trophicName(sp)}` : '—'], ['Come', (sp.prey || []).slice(0, 3).map((id) => w.species[id]?.common).filter(Boolean).join(', ') || (sp.detritivore ? 'matéria morta' : (sp.tl || 1) < 1.3 ? 'luz e minerais' : '—')],
       ['Surgiu em', fmtYears(sp.born)], [sp.extinct != null ? 'Extinta em' : 'Estado', sp.extinct != null ? fmtYears(sp.extinct) : 'viva'],
     ];
     if (isAgent) {
@@ -828,7 +880,11 @@ class App {
   renderAtlas() {
     const w = this.world, rows = this.atlasRows();
     $('#atlas-count').textContent = `${rows.length} espécies no recorte · ${w.species.length} já existiram`;
-    // árvore (tempo × linhagem)
+    if (this.atlasMode === 'web') this.drawWeb(rows); else this.drawTree(rows);
+    this.renderAtlasTable(rows);
+  }
+  drawTree(rows) {
+    const w = this.world;
     const wrap = $('#tree-wrap'), cv = $('#tree');
     const W = Math.max(300, wrap.clientWidth - 2), rowH = 14, H = Math.max(wrap.clientHeight - 2, rows.length * rowH + 30);
     const dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -847,11 +903,13 @@ class App {
       if (s.extinct != null) { ctx.fillStyle = '#cf6a4c'; ctx.fillRect(xe - 1, y - 3, 2, 6); } else { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(xe, y, 3, 0, 6.283); ctx.fill(); }
     }
     cv.onclick = (e) => { const r = cv.getBoundingClientRect(); const k = Math.round((e.clientY - r.top - 20) / rowH); if (rows[k]) { this.atlasSel = rows[k].id; this.renderAtlas(); this.sfx('select'); } };
-    // tabela
+  }
+  renderAtlasTable(rows) {
+    const w = this.world;
     const tw = $('#table-wrap'); tw.innerHTML = '';
     if (this.atlasSel != null && w.species[this.atlasSel]) tw.append(this.lineageTable(this.atlasSel));
     const t = h('table', { class: 'sp' });
-    t.append(h('tr', {}, ...['Espécie', 'Nome popular', 'Forma', 'Surgiu', 'Estado', 'Pop.', 'Pico', 'Inovações'].map((x) => h('th', {}, x))));
+    t.append(h('tr', {}, ...['Espécie', 'Nome popular', 'Forma', 'Surgiu', 'Estado', 'Pop. estimada', 'Nível trófico', 'Inovações'].map((x) => h('th', {}, x))));
     for (const r of rows.slice(0, 600)) {
       const s = w.species[r.id];
       const col = `rgb(${s.color[0] * 255 | 0},${s.color[1] * 255 | 0},${s.color[2] * 255 | 0})`;
@@ -859,12 +917,87 @@ class App {
         h('td', {}, h('span', { class: 'tree' }, r.prefix), h('span', { class: 'dot', style: `background:${col}` }), h('span', { class: 'latin' }, w.binomial(s))),
         h('td', {}, s.common), h('td', {}, KINDS[s.kind].label), h('td', { class: 'num' }, fmtYears(s.born)),
         h('td', { class: s.extinct != null ? 'ext' : 'liv' }, s.extinct != null ? `extinta ${fmtYears(s.extinct)}` : 'viva'),
-        h('td', { class: 'num' }, fmtInt(s.pop)), h('td', { class: 'num' }, fmtInt(s.peak)),
+        h('td', { class: 'num' }, s.pop > 0 ? fmtBig(s.popReal || 0) : '—'), h('td', { class: 'num' }, s.pop > 0 ? (s.tl || 1).toFixed(1) : '—'),
         h('td', {}, s.innov.map((k) => INNOV.find((d) => d.key === k)?.name).join(', ')));
       t.append(tr);
     }
     tw.append(t);
   }
+  drawWeb(rows) {
+    const w = this.world;
+    const wrap = $('#tree-wrap'), cv = $('#tree');
+    const nodes = rows.map((r) => w.species[r.id]).filter((s) => s.pop >= 3);
+    const W = Math.max(300, wrap.clientWidth - 2), H = Math.max(360, wrap.clientHeight - 2);
+    const dpr = devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.font = '10px "IBM Plex Mono", monospace';
+    if (!nodes.length) { ctx.fillStyle = '#5b645c'; ctx.fillText('Nenhuma espécie viva neste recorte.', 14, 24); cv.onclick = null; return; }
+    const maxTL = Math.max(2, ...nodes.map((s) => s.tl || 1));
+    const top = 34, bot = H - 46, Y = (tl) => bot - (tl - 1) / (maxTL - 1) * (bot - top);
+    // faixas por nível
+    ctx.strokeStyle = 'rgba(214,222,204,0.07)'; ctx.fillStyle = '#5b645c';
+    for (let l = 1; l <= Math.floor(maxTL); l++) { const y = Y(l); ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W, y); ctx.stroke(); ctx.fillText(['', 'PRODUTORES', 'CONSUMIDORES 1º', 'CONSUMIDORES 2º', 'CONSUMIDORES 3º', 'TOPO'][Math.min(5, l)] || `NÍVEL ${l}`, 8, y - 5); }
+    const bands = new Map();
+    for (const s of nodes) { const b = Math.round((s.tl || 1) * 3); if (!bands.has(b)) bands.set(b, []); bands.get(b).push(s); }
+    const pos = new Map();
+    const kOrder = { plant: 0, micro: 1, xeno: 2, fungus: 3, animal: 4 };
+    for (const [, list] of bands) {
+      list.sort((a, b) => kOrder[a.kind] - kOrder[b.kind] || a.mean[14] - b.mean[14]);
+      list.forEach((s, k) => pos.set(s.id, [44 + (k + 0.5) / list.length * (W - 60), Y(s.tl || 1) + (k % 2 ? 6 : -6)]));
+    }
+    const sel = this.atlasSel;
+    const detY = H - 18;
+    ctx.fillStyle = '#8e978c'; ctx.fillText('MATÉRIA MORTA', 8, detY + 4);
+    ctx.strokeStyle = 'rgba(200,170,140,0.5)'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(100, detY); ctx.lineTo(W - 10, detY); ctx.stroke(); ctx.setLineDash([]);
+    const maxF = Math.max(0.1, ...w.web.edges.map((e) => e.flux));
+    for (const e of w.web.edges) {
+      const a = pos.get(e.prey), b = pos.get(e.pred); if (!a || !b) continue;
+      const on = sel == null || e.pred === sel || e.prey === sel;
+      const s = w.species[e.pred];
+      ctx.strokeStyle = `rgba(${s.color[0] * 255 | 0},${s.color[1] * 255 | 0},${s.color[2] * 255 | 0},${on ? 0.25 + 0.6 * e.flux / maxF : 0.05})`;
+      ctx.lineWidth = 0.6 + 2.4 * Math.sqrt(e.flux / maxF);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.bezierCurveTo(a[0], (a[1] + b[1]) / 2, b[0], (a[1] + b[1]) / 2, b[0], b[1]); ctx.stroke();
+    }
+    for (const s of nodes) {
+      if (!s.detritivore) continue;
+      const p = pos.get(s.id); const on = sel == null || sel === s.id;
+      ctx.strokeStyle = `rgba(200,170,140,${on ? 0.35 : 0.06})`; ctx.lineWidth = 0.8; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(p[0], detY); ctx.lineTo(p[0], p[1]); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const s of nodes) {
+      const [x, y] = pos.get(s.id);
+      const r = 2.5 + Math.min(9, Math.log10(1 + (s.popReal || 1)) * 0.45);
+      ctx.fillStyle = `rgb(${s.color[0] * 255 | 0},${s.color[1] * 255 | 0},${s.color[2] * 255 | 0})`;
+      ctx.globalAlpha = sel == null || sel === s.id || (s.prey || []).includes(sel) || (w.species[sel]?.prey || []).includes(s.id) ? 1 : 0.3;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
+      if (s.id === sel) { ctx.strokeStyle = '#e3a95e'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 6.283); ctx.stroke(); ctx.fillStyle = '#dedfcf'; ctx.font = 'italic 14px "EB Garamond", serif'; ctx.fillText(w.binomial(s), Math.min(W - 160, x + r + 8), y - 8); ctx.font = '10px "IBM Plex Mono", monospace'; }
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = '#5b645c'; ctx.fillText('Setas implícitas: cada linha liga a presa (abaixo) ao consumidor (acima). Espessura = fluxo de energia recente.', 8, 14);
+    cv.onclick = (e) => {
+      const rc = cv.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top;
+      let best = null, bd = 196;
+      for (const [id, [x, y]] of pos) { const d = (x - mx) ** 2 + (y - my) ** 2; if (d < bd) { bd = d; best = id; } }
+      this.atlasSel = best; this.renderAtlas(); this.sfx('select');
+    };
+  }
+
+  scalePopulation(sid, f) {
+    const w = this.world, members = [];
+    for (let i = 0; i < MAX; i++) if (w.alive[i] && w.asp[i] === sid) members.push(i);
+    if (!members.length) { this.sfx('deny'); return; }
+    if (f > 1) {
+      let made = 0;
+      for (const i of members) { if (w.spawn(cloneG(w.genomeOf(i)), w.ax[i] + Math.random() * 1.6 - 0.8, w.ay[i] + Math.random() * 1.6 - 0.8, sid, Math.max(0.5, w.aen[i])) >= 0) made++; }
+      this.toast(made < members.length ? `Só havia espaço para mais ${made}.` : 'População dobrada.');
+      this.sfx('seed');
+    } else {
+      members.sort(() => Math.random() - 0.5).slice(0, Math.floor(members.length / 2)).forEach((i) => w.kill(i));
+      this.toast('Metade da população removida.'); this.sfx('ui', { pitch: 0.6 });
+    }
+    w.housekeeping(true); this.refreshInspector(true);
+  }
+
   lineageTable(sid) {
     const w = this.world, chain = w.lineage(sid);
     const keys = ['size', 'multi', 'photo', 'pred', 'sapro', 'chemo', 'motil', 'sense', 'armor', 'terra', 'limbs', 'topt'];
@@ -1036,7 +1169,8 @@ class App {
         this.v3.yaw += dy * Math.min(1, dt * 3); this.v3.pitch += (pitch - this.v3.pitch) * Math.min(1, dt * 3);
       }
     }
-    if (this.view === '2d') this.map.draw(dt, opts); else this.v3.render(dt, opts);
+    if (this.view === '2d') this.map.draw(dt, opts); else if (this.view === '3d') this.v3.render(dt, opts); else this.ground.render(dt, opts);
+    if (this.view === 'ground' && (tm.ghud = (tm.ghud || 0) + dt) > 0.5) { tm.ghud = 0; this.updateGroundHud(opts); }
     if (this.specimen && $('#inspector').classList.contains('open')) this.specimen.render(dt);
     if (tm.hud > 0.25) { tm.hud = 0; this.updateHUD(displayYears); }
     if (tm.tl > 0.5) { tm.tl = 0; this.drawTimeline(); }
@@ -1052,7 +1186,7 @@ class App {
     $('#s-temp').textContent = `${w.meanTemp.toFixed(1)} °C`;
     $('#s-o2').textContent = `${(w.o2 * 100).toFixed(1)}%`;
     $('#s-sp').textContent = fmtInt(w.living || 0);
-    $('#s-pop').textContent = fmtInt(w.count);
+    $('#s-pop').textContent = fmtBig(w.realPop || 0);
     $('#s-temp').parentElement.classList.toggle('warn', Math.abs(w.tempOffset) > 6);
     $('#clock-val').textContent = fmtYears(displayYears);
   }
@@ -1063,7 +1197,8 @@ class App {
     const animals = [];
     for (const sp of w.species) if (sp.pop > 0) { k[sp.kind] += sp.pop; if (sp.kind === 'animal') animals.push(sp); }
     animals.sort((a, b) => b.pop - a.pop);
-    if (this.view === '2d') this.closeness = clamp((this.map.zoom - 1) / 8);
+    if (this.view === 'ground') this.closeness = 1;
+    else if (this.view === '2d') this.closeness = clamp((this.map.zoom - 1) / 8);
     else this.closeness = clamp((2.2 - this.v3.dist) / 1.1);
     const ev = {}; for (const e of w.events) ev[e.type] = 1;
     this.audio.update({

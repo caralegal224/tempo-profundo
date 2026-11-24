@@ -100,6 +100,20 @@ export function hsl2rgb(h, s, l) {
 
 export const fmtInt = (n) => Math.round(n).toLocaleString('pt-BR');
 
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+// números grandes por extenso em português
+export function fmtBig(n) {
+  if (!n || n < 1) return '0';
+  if (n < 1e4) return fmtInt(n);
+  const f = (x) => x.toLocaleString('pt-BR', { maximumFractionDigits: x < 10 ? 1 : 0 });
+  if (n < 1e6) return `${f(n / 1e3)} mil`;
+  if (n < 1e9) return `${f(n / 1e6)} ${n < 2e6 ? 'milhão' : 'milhões'}`;
+  if (n < 1e12) return `${f(n / 1e9)} ${n < 2e9 ? 'bilhão' : 'bilhões'}`;
+  if (n < 1e15) return `${f(n / 1e12)} ${n < 2e12 ? 'trilhão' : 'trilhões'}`;
+  const e = Math.floor(Math.log10(n)), m = n / Math.pow(10, e);
+  return `${m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} × 10${String(e).split('').map((d) => SUP[+d]).join('')}`;
+}
+
 export function fmtYears(y) {
   const a = Math.abs(y);
   if (a < 1) return `${Math.round(y * 365)} dias`;
