@@ -49,8 +49,9 @@ export class SurfacePainter {
       this.tideMask = this.tideMask || document.createElement('canvas');
       this.tideMask.width = SW; this.tideMask.height = SH;
       this.tideImg = this.tideMask.getContext('2d').createImageData(SW, SH);
-      this.noise = new Noise3(p.seed + 99); this.dither = null;
+      if (this.grainSeed !== p.seed) { this.noise = new Noise3(p.seed + 99); this.dither = null; this.grainMap = null; this.grainSeed = p.seed; }
       this.region(0, SW, 0, SH);
+      if (!this.grainMap) { this.grainMap = this.grainTmp; this.grainTmp = null; }
       this.base.getContext('2d').putImageData(this.baseImg, 0, 0);
       this.tideMask.getContext('2d').putImageData(this.tideImg, 0, 0);
     } else {
@@ -71,6 +72,20 @@ export class SurfacePainter {
     if (this.cloudSeed !== p.seed) this.paintClouds();
   }
 
+  // repintura progressiva (chamada a cada quadro)
+  tick(budgetMs) {
+    if (this.prog == null) return;
+    const t0 = performance.now(), bctx = this.base.getContext('2d'), tctx = this.tideMask.getContext('2d');
+    while (this.prog < SH && performance.now() - t0 < budgetMs) {
+      const y0 = this.prog, y1 = Math.min(SH, y0 + 12);
+      this.region(0, SW, y0, y1);
+      bctx.putImageData(this.baseImg, 0, 0, 0, y0, SW, y1 - y0);
+      tctx.putImageData(this.tideImg, 0, 0, 0, y0, SW, y1 - y0);
+      this.prog = y1;
+    }
+    if (this.prog >= SH) { this.prog = null; this.compose(true); }
+  }
+
   key() { const w = this.world; return w.elevVersion + ':' + w.planet.water + ':' + w.planet.star + ':' + w.planet.seed; }
 
   region(xa, xb, ya, yb) {
@@ -83,6 +98,7 @@ export class SurfacePainter {
       const a = E[y0 * HW + xa], b = E[y0 * HW + xb], c = E[yb * HW + xa], e = E[yb * HW + xb];
       return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + e * tx) * ty;
     };
+    if (!this.grainMap && !this.grainTmp) this.grainTmp = new Float32Array(SW * SH);
     const yA = Math.max(0, ya - 1), yB = Math.min(SH, yb + 1);
     for (let y = yA; y < yB; y++) for (let x = xa - 1; x < xb + 1; x++) { const xx = (x + SW) % SW; H[y * SW + xx] = sample(xx, y); }
     const contour = 0.07, amp = w.tideAmp;
@@ -95,8 +111,8 @@ export class SurfacePainter {
         const hu = H[Math.max(0, y - 1) * SW + x], hd = H[Math.min(SH - 1, y + 1) * SW + x];
         const dx = (hr - hl), dy = (hd - hu);
         let col;
-        const [X, Y, Z] = lonLatToXYZ((x + 0.5) / SW, v);
-        const grain = n.fbm(X * 22, Y * 22, Z * 22, 3) * 0.5 + n.fbm(X * 70, Y * 70, Z * 70, 2) * 0.25;
+        // granulação mineral fixa (pré-calculada na primeira pintura)
+        const grain = this.grainMap ? this.grainMap[i] : (this.grainTmp[i] = ((P) => n.fbm(P[0] * 22, P[1] * 22, P[2] * 22, 3) * 0.5 + n.fbm(P[0] * 70, P[1] * 70, P[2] * 70, 2) * 0.25)(lonLatToXYZ((x + 0.5) / SW, v)));
         if (h <= sea) {
           const depth = clamp((sea - h) / (sea + 1) * 3.2);
           col = mix(pal.shallow, pal.deep, Math.pow(depth, 0.55));
@@ -154,7 +170,12 @@ export class SurfacePainter {
   // atualiza camada dinâmica (vegetação, gelo, cinzas, calor) em 640x320, interpolada e modulada pelo relevo
   compose(skipBase = false) {
     const w = this.world;
-    if (!skipBase && this.key() !== this.baseVersion) this.paintBase();
+    if (!skipBase && this.key() !== this.baseVersion) {
+      const pk = w.planet.seed + ':' + w.planet.star + ':' + w.planet.water;
+      // só a deriva mudou: repinta em faixas, alguns milissegundos por quadro
+      if (this.H && this.palKey === pk && w.driftVersion !== this.seenDrift && w.driftVersion) { this.seenDrift = w.driftVersion; this.baseVersion = this.key(); this.prog = 0; }
+      else { this.paintBase(); this.palKey = pk; this.seenDrift = w.driftVersion; }
+    }
     const N = GW * GH;
     const R = this._R || (this._R = new Float32Array(N)), Gc = this._G || (this._G = new Float32Array(N)), B = this._B || (this._B = new Float32Array(N)), W = this._W || (this._W = new Float32Array(N));
     R.fill(0); Gc.fill(0); B.fill(0); W.fill(0);

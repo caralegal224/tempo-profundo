@@ -2,31 +2,35 @@
 import { G, kindOf, innovationsOf, KINDS, sizeMeters } from './genome.js';
 
 const PREFIX = {
-  photo: ['Chloro', 'Helio', 'Phyco', 'Photo'],
-  chemo: ['Litho', 'Thio', 'Ferro', 'Chemo'],
-  pred: ['Phago', 'Sarco', 'Lyco', 'Thero'],
-  sapro: ['Sapro', 'Myco', 'Necro', 'Hypho'],
-  motil: ['Tachy', 'Kineto', 'Dromo', 'Nauto'],
-  sense: ['Ophthalmo', 'Opto', 'Sceno', 'Argo'],
-  armor: ['Ostraco', 'Phracto', 'Lorico', 'Aspido'],
-  terra: ['Geo', 'Chthono', 'Petro', 'Xero'],
-  limbs: ['Polypo', 'Chiro', 'Arthro', 'Scelo'],
-  branch: ['Clado', 'Dendro', 'Rhizo', 'Thallo'],
-  toxin: ['Toxo', 'Pharmaco', 'Echid', 'Io'],
-  big: ['Mega', 'Gigant', 'Macro', 'Titano'],
-  small: ['Micro', 'Nano', 'Lepto', 'Pico'],
-  cold: ['Cryo', 'Psychro', 'Chiono'],
-  hot: ['Thermo', 'Pyro', 'Caumo'],
-  xeno: ['Xeno', 'Allo', 'Atopo', 'Crystallo'],
+  photo: ['Chloro', 'Helio', 'Phyco', 'Photo', 'Phaeo', 'Lampro'],
+  chemo: ['Litho', 'Thio', 'Ferro', 'Chemo', 'Sidero', 'Methano'],
+  pred: ['Phago', 'Sarco', 'Lyco', 'Thero', 'Harpago', 'Deino'],
+  herb: ['Phyllo', 'Poeo', 'Botano', 'Phyto', 'Anthobo'],
+  sapro: ['Sapro', 'Myco', 'Necro', 'Hypho', 'Thanato', 'Lysi'],
+  motil: ['Tachy', 'Kineto', 'Dromo', 'Nauto', 'Okyo', 'Planeto'],
+  sense: ['Ophthalmo', 'Opto', 'Sceno', 'Argo', 'Ommato', 'Aistheto'],
+  armor: ['Ostraco', 'Phracto', 'Lorico', 'Aspido', 'Thyreo', 'Scuto'],
+  camo: ['Crypto', 'Adelo', 'Lantho', 'Phasmo', 'Aphano'],
+  terra: ['Geo', 'Chthono', 'Petro', 'Xero', 'Edapho', 'Oreo'],
+  limbs: ['Polypo', 'Chiro', 'Arthro', 'Scelo', 'Dactylo', 'Podo'],
+  branch: ['Clado', 'Dendro', 'Rhizo', 'Thallo', 'Hylo', 'Ptero'],
+  toxin: ['Toxo', 'Pharmaco', 'Echid', 'Io', 'Acantho', 'Cnido'],
+  big: ['Mega', 'Gigant', 'Macro', 'Titano', 'Brontо'.replace('о', 'o'), 'Colosso'],
+  small: ['Micro', 'Nano', 'Lepto', 'Pico', 'Oligo', 'Brachy'],
+  cold: ['Cryo', 'Psychro', 'Chiono', 'Kryo', 'Pago'],
+  hot: ['Thermo', 'Pyro', 'Caumo', 'Hephaesto'],
+  deep: ['Bathy', 'Bentho', 'Abysso', 'Scoto'],
+  shore: ['Thalasso', 'Littoro', 'Psammo', 'Aigialo'],
+  xeno: ['Xeno', 'Allo', 'Atopo', 'Crystallo', 'Paradoxo', 'Hyalo'],
 };
 const SUFFIX = {
-  micro: ['coccus', 'monas', 'bacter', 'cystis', 'ella', 'plasma', 'spira'],
-  plant: ['phyton', 'phyllum', 'thallus', 'carpus', 'stachys'],
-  alga: ['phycus', 'thrix', 'nema', 'phycus'],
-  fungus: ['myces', 'spora', 'porus', 'cybe'],
-  animal: ['zoon', 'pus', 'cephalus', 'morpha', 'gnathus', 'soma', 'urus'],
-  bigAnimal: ['saurus', 'therium', 'odon', 'ceras'],
-  xeno: ['lithos', 'morpha', 'crystis', 'ode', 'gonon'],
+  micro: ['coccus', 'monas', 'bacter', 'cystis', 'ella', 'plasma', 'spira', 'bacillus', 'vibrio', 'sphaera', 'discus', 'cyclus'],
+  plant: ['phyton', 'phyllum', 'thallus', 'carpus', 'stachys', 'dendron', 'anthus', 'phora', 'caulon', 'xylon'],
+  alga: ['phycus', 'thrix', 'nema', 'cladia', 'phyllon', 'sargum'],
+  fungus: ['myces', 'spora', 'porus', 'cybe', 'mycena', 'derma', 'pilus', 'phyllia'],
+  animal: ['zoon', 'pus', 'cephalus', 'morpha', 'gnathus', 'soma', 'urus', 'ops', 'stoma', 'dactylus', 'branchus', 'nyx'],
+  bigAnimal: ['saurus', 'therium', 'odon', 'ceras', 'raptor', 'suchus', 'tops', 'gnathus', 'dromeus'],
+  xeno: ['lithos', 'morpha', 'crystis', 'ode', 'gonon', 'hedron', 'prisma', 'lithon'],
 };
 const CLADE_SUFFIX = { micro: 'bionta', plant: 'phyta', fungus: 'mycota', animal: 'zoa', xeno: 'morpha' };
 
@@ -45,11 +49,21 @@ const ADJ = { // [masc, fem, neutro]
   littoralis: ['littoralis', 'littoralis', 'littorale'], hydrothermalis: ['hydrothermalis', 'hydrothermalis', 'hydrothermale'],
   primigenius: ['primigenius', 'primigenia', 'primigenium'], prolifer: ['prolifer', 'prolifera', 'proliferum'],
   mirabilis: ['mirabilis', 'mirabilis', 'mirabile'], gracilis: ['gracilis', 'gracilis', 'gracile'],
+  phytophagus: ['phytophagus', 'phytophaga', 'phytophagum'], carnivorus: ['carnivorus', 'carnivora', 'carnivorum'],
+  occultus: ['occultus', 'occulta', 'occultum'], spinosus: ['spinosus', 'spinosa', 'spinosum'],
+  caecus: ['caecus', 'caeca', 'caecum'], longipes: ['longipes', 'longipes', 'longipes'],
+  gigas: ['gigas', 'gigas', 'gigas'], pygmaeus: ['pygmaeus', 'pygmaea', 'pygmaeum'],
+  maculatus: ['maculatus', 'maculata', 'maculatum'], striatus: ['striatus', 'striata', 'striatum'],
+  robustus: ['robustus', 'robusta', 'robustum'], elegans: ['elegans', 'elegans', 'elegans'],
+  tenuis: ['tenuis', 'tenuis', 'tenue'], socialis: ['socialis', 'socialis', 'sociale'],
+  benthicus: ['benthicus', 'benthica', 'benthicum'], vulgaris: ['vulgaris', 'vulgaris', 'vulgare'],
+  borealis: ['borealis', 'borealis', 'boreale'], australis: ['australis', 'australis', 'australe'],
+  aequatorialis: ['aequatorialis', 'aequatorialis', 'aequatoriale'], sessilis: ['sessilis', 'sessilis', 'sessile'],
 };
 
 function gender(genus) {
-  if (/(a|is|ella|monas|cystis|spora|thrix|stachys|cybe|ode|morpha|spira)$/.test(genus)) return 1;
-  if (/(um|on|zoon|plasma|soma|nema|lithos|gonon|therium)$/.test(genus)) return 2;
+  if (/(a|is|ella|monas|cystis|spora|thrix|stachys|cybe|ode|morpha|spira|sphaera|mycena|derma|nyx|cladia|phyllia)$/.test(genus)) return 1;
+  if (/(um|on|zoon|plasma|soma|nema|lithos|gonon|therium|dendron|phyllon|caulon|xylon|hedron|prisma|lithon|stoma|sargum)$/.test(genus)) return 2;
   return 0;
 }
 
@@ -62,13 +76,15 @@ function hueAdj(g) {
   return names[Math.floor(h * 9.999)];
 }
 
-function dominantTraits(g) {
+function dominantTraits(g, ctx = {}) {
   const cand = [
-    ['photo', g[G.photo]], ['chemo', g[G.chemo]], ['pred', g[G.pred]], ['sapro', g[G.sapro]],
+    ['photo', g[G.photo]], ['chemo', g[G.chemo]], ['pred', g[G.pred] * (0.6 + g[G.diet] * 0.6)], ['sapro', g[G.sapro]],
+    ['herb', g[G.pred] > 0.3 ? g[G.pred] * (1.1 - g[G.diet]) : 0],
     ['motil', g[G.motil] * 0.8], ['sense', g[G.sense] * 0.9], ['armor', g[G.armor] * 0.9], ['terra', g[G.terra] * 0.7],
-    ['limbs', g[G.limbs] * 0.85], ['branch', g[G.branch] * 0.8], ['toxin', g[G.toxin]], ['xeno', g[G.xeno] * 1.2],
+    ['camo', g[G.camo] * 1.1], ['limbs', g[G.limbs] * 0.85], ['branch', g[G.branch] * 0.8], ['toxin', g[G.toxin]], ['xeno', g[G.xeno] * 1.2],
     ['big', (g[G.size] - 0.5) * 1.6], ['small', (0.15 - g[G.size]) * 4],
     ['cold', (0.25 - g[G.topt]) * 3], ['hot', (g[G.topt] - 0.62) * 3],
+    ['deep', ctx.deep ? 0.55 : 0], ['shore', ctx.tidal ? 0.45 : 0],
   ];
   cand.sort((a, b) => b[1] - a[1]);
   return cand;
@@ -76,14 +92,14 @@ function dominantTraits(g) {
 
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-export function makeGenusName(g, rng, taken) {
+export function makeGenusName(g, rng, taken, ctx = {}) {
   const k = kindOf(g);
-  const dom = dominantTraits(g);
+  const dom = dominantTraits(g, ctx);
   let sufKey = k;
   if (k === 'plant' && g[G.terra] < 0.4) sufKey = 'alga';
   if (k === 'animal' && g[G.size] > 0.62) sufKey = 'bigAnimal';
-  for (let tries = 0; tries < 30; tries++) {
-    const trait = dom[Math.min(dom.length - 1, Math.floor(rng.next() * (tries < 10 ? 2 : 5)))][0];
+  for (let tries = 0; tries < 40; tries++) {
+    const trait = dom[Math.min(dom.length - 1, Math.floor(rng.next() * (tries < 12 ? 3 : 6)))][0];
     let pre = rng.pick(PREFIX[trait]);
     let suf = rng.pick(SUFFIX[sufKey]);
     // elisão de vogais (Phago + odon -> Phagodon)
@@ -103,27 +119,42 @@ export function makeGenusName(g, rng, taken) {
   return rng.pick(PREFIX.xeno) + rng.pick(SUFFIX[sufKey]) + rng.int(2, 99);
 }
 
+// epíteto geográfico latinizado a partir do nome do continente (Panmoulur -> panmoulurensis)
+export function placeEpithet(place) {
+  let s = place.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
+  s = s.replace(/(ia|ea|a|ae|is|us|um|e|o)$/, '');
+  return s + 'ensis';
+}
+
 export function makeEpithet(genus, g, rng, ctx = {}) {
   const pool = [hueAdj(g)];
-  if (g[G.size] > 0.6) pool.push('magnus');
-  if (g[G.size] < 0.08) pool.push('minimus');
-  if (g[G.motil] > 0.6) pool.push('velox');
-  if (g[G.terra] < 0.3) pool.push('marinus');
-  if (g[G.terra] > 0.6) pool.push('terrestris');
-  if (g[G.topt] > 0.62) pool.push('thermophilus');
-  if (g[G.topt] < 0.3) pool.push('cryophilus');
-  if (g[G.toxin] > 0.5) pool.push('venenosus');
-  if (g[G.armor] > 0.5) pool.push('armatus');
-  if (g[G.sense] > 0.5) pool.push('oculatus');
-  if (g[G.branch] > 0.5) pool.push('ramosus');
-  if (g[G.pred] > 0.6) pool.push('vorax');
-  if (g[G.fecund] > 0.75) pool.push('prolifer');
-  if (g[G.xeno] > 0.5) pool.push('mirabilis');
-  if (g[G.size] < 0.3 && g[G.motil] > 0.3) pool.push('gracilis');
-  if (ctx.vent) pool.push('hydrothermalis');
-  if (ctx.tidal) pool.push('littoralis');
-  if (ctx.deep) pool.push('abyssalis');
-  if (ctx.first) pool.push('primigenius', 'primigenius');
+  const add = (k, n = 1) => { for (let i = 0; i < n; i++) pool.push(k); };
+  if (g[G.size] > 0.6) add('magnus'); if (g[G.size] > 0.75) add('gigas');
+  if (g[G.size] < 0.08) add('minimus'); if (g[G.size] < 0.3 && g[G.multi] > 0.6) add('pygmaeus');
+  if (g[G.motil] > 0.6) add('velox'); if (g[G.motil] < 0.12) add('sessilis');
+  if (g[G.terra] < 0.3) add('marinus'); if (g[G.terra] > 0.6) add('terrestris');
+  if (g[G.topt] > 0.62) add('thermophilus'); if (g[G.topt] < 0.3) add('cryophilus');
+  if (g[G.toxin] > 0.5) add(g[G.armor] > 0.4 ? 'spinosus' : 'venenosus');
+  if (g[G.armor] > 0.5) add('armatus'); if (g[G.armor] > 0.4 && g[G.size] > 0.4) add('robustus');
+  if (g[G.sense] > 0.5) add('oculatus'); if (g[G.sense] < 0.08 && g[G.multi] > 0.5 && g[G.motil] > 0.2) add('caecus');
+  if (g[G.branch] > 0.5) add('ramosus');
+  if (g[G.pred] > 0.6) add(g[G.diet] > 0.6 ? 'carnivorus' : 'vorax');
+  if (g[G.pred] > 0.35 && g[G.diet] < 0.3) add('phytophagus');
+  if (g[G.camo] > 0.5) add('occultus');
+  if (g[G.limbs] > 0.7) add('longipes');
+  if (g[G.pattern] > 0.55 && g[G.pattern] < 0.75) add(rng.chance(0.5) ? 'maculatus' : 'striatus');
+  if (g[G.size] < 0.3 && g[G.motil] > 0.3) add(rng.chance(0.5) ? 'gracilis' : 'elegans');
+  if (g[G.size] < 0.3 && g[G.multi] < 0.4) add('tenuis');
+  if (g[G.multi] > 0.18 && g[G.multi] < 0.45) add('socialis');
+  if (g[G.fecund] > 0.75) add('prolifer');
+  if (g[G.xeno] > 0.5) add('mirabilis');
+  if (ctx.vent) add('hydrothermalis', 2);
+  if (ctx.tidal) add('littoralis', 2);
+  if (ctx.deep) add(rng.chance(0.5) ? 'abyssalis' : 'benthicus', 2);
+  if (ctx.lat > 45) add('borealis'); if (ctx.lat < -45) add('australis'); if (ctx.lat != null && Math.abs(ctx.lat) < 12) add('aequatorialis');
+  if (ctx.first) add('primigenius', 2);
+  add('vulgaris');
+  if (ctx.place && rng.chance(0.3)) return placeEpithet(ctx.place);
   const gen = gender(genus);
   const adj = ADJ[rng.pick(pool)] || ADJ.mirabilis;
   return adj[gen];
@@ -131,50 +162,77 @@ export function makeEpithet(genus, g, rng, ctx = {}) {
 
 // --- Nome popular em português ---
 const COLOR_PT = ['rubro', 'acobreado', 'dourado', 'esmeralda', 'verde', 'anil', 'azul', 'violáceo', 'púrpura', 'rubro'];
+const FEM = { rubro: 'rubra', acobreado: 'acobreada', dourado: 'dourada', violáceo: 'violácea', negro: 'negra', pálido: 'pálida', venenoso: 'venenosa', listrado: 'listrada', pintado: 'pintada', espinhoso: 'espinhosa', cego: 'cega', saltador: 'saltadora', escondido: 'escondida', noturno: 'noturna', anão: 'anã', corredor: 'corredora' };
+const FEM_NOUNS = /^(microalga|alga|arqueia|ameba|bactéria|levedura|colônia|erva|samambaia|árvore|medusa|diatomácea|cianobactéria|lesma|centopeia|enguia|lula|estrela|esponja|palmeira|cavalinha|trufa|orelha|água-viva|anêmona|fera|aranha|formiga|mosca|lagosta|vespa|cobra|salamandra|planária|alga-gigante|protocélula|geoda)/;
 export function makeCommonName(g, rng, ctx = {}) {
   const k = kindOf(g);
   const m = sizeMeters(g[G.size]);
   const terra = g[G.terra] > 0.5;
+  const pick = (...a) => rng.pick(a);
   let noun;
   if (k === 'micro') {
-    if (g[G.photo] > 0.4) noun = g[G.multi] > 0.2 ? 'colônia-verde' : 'microalga';
-    else if (g[G.pred] > 0.35) noun = g[G.motil] > 0.4 ? 'flagelado' : 'ameba';
-    else if (g[G.chemo] > 0.35) noun = 'arqueia';
-    else if (g[G.sapro] > 0.35) noun = g[G.branch] > 0.3 ? 'levedura' : 'bactéria';
+    if (g[G.photo] > 0.4) noun = g[G.armor] > 0.4 ? 'diatomácea' : g[G.motil] > 0.4 ? 'dinoflagelado' : g[G.multi] > 0.2 ? pick('colônia-verde', 'cianobactéria') : 'microalga';
+    else if (g[G.pred] > 0.35) noun = g[G.armor] > 0.4 ? 'foraminífero' : g[G.limbs] > 0.35 ? 'ciliado' : g[G.motil] > 0.4 ? 'flagelado' : 'ameba';
+    else if (g[G.chemo] > 0.35) noun = g[G.ttol] > 0.6 ? 'extremófilo' : 'arqueia';
+    else if (g[G.sapro] > 0.35) noun = g[G.branch] > 0.3 ? 'levedura' : g[G.motil] > 0.4 ? 'espirilo' : 'bactéria';
     else noun = 'protocélula';
   } else if (k === 'plant') {
-    if (!terra) noun = m > 1 ? 'alga-gigante' : 'alga';
+    if (!terra) noun = m > 1 ? pick('alga-gigante', 'sargaço') : m > 0.05 ? pick('alga', 'fita-do-mar') : 'alga';
     else if (m < 0.02) noun = 'musgo';
-    else if (m < 0.5) noun = g[G.branch] > 0.5 ? 'samambaia' : 'erva';
-    else if (m < 3) noun = 'arbusto';
-    else noun = 'árvore';
+    else if (g[G.toxin] > 0.5 && g[G.armor] > 0.4) noun = 'cacto';
+    else if (m < 0.5) noun = g[G.branch] > 0.5 ? pick('samambaia', 'cavalinha') : pick('erva', 'capim', 'junco');
+    else if (m < 3) noun = g[G.branch] > 0.6 ? 'arbusto' : pick('arbusto', 'cipó');
+    else noun = g[G.branch] < 0.4 ? 'palmeira' : 'árvore';
   } else if (k === 'fungus') {
     if (g[G.photo] > 0.3) noun = 'líquen';
-    else if (m < 0.01) noun = 'bolor';
-    else noun = g[G.branch] > 0.6 ? 'fungo-coral' : 'cogumelo';
+    else if (m < 0.01) noun = g[G.motil] > 0.15 ? 'bolor-limoso' : 'bolor';
+    else if (!terra) noun = 'esponja-fúngica';
+    else noun = g[G.branch] > 0.6 ? 'fungo-coral' : g[G.size] > 0.55 ? 'orelha-de-pau' : g[G.motil] < 0.05 && g[G.armor] > 0.3 ? 'trufa' : 'cogumelo';
   } else if (k === 'animal') {
-    const limbs = g[G.limbs] > 0.5, armor = g[G.armor] > 0.55, bil = g[G.symm] > 0.5;
-    if (!bil) noun = terra ? 'polipóide' : (m > 0.05 ? 'medusa' : 'pólipo');
-    else if (!limbs) noun = terra ? 'verme' : (g[G.motil] > 0.55 && m > 0.03 ? 'peixe' : 'verme');
-    else if (armor) noun = terra ? (m > 0.1 ? 'tatuzão' : 'besouro') : 'crustáceo';
-    else if (terra) noun = m > 1 ? (g[G.pred] > 0.5 ? 'fera' : 'pastador') : (m > 0.08 ? 'lagarto' : 'aracnóide');
-    else noun = m > 1 ? 'leviatã' : 'nadador';
-  } else noun = rng.pick(['cristalóide', 'litóvoro', 'geodo-vivo', 'filamento-mineral']);
+    const limbs = g[G.limbs] > 0.5, armor = g[G.armor] > 0.55, bil = g[G.symm] > 0.5, tox = g[G.toxin] > 0.55;
+    const carn = g[G.diet] > 0.6, motil = g[G.motil];
+    if (!bil) {
+      if (terra) noun = 'polipóide';
+      else if (armor && tox) noun = 'ouriço';
+      else if (motil < 0.25) noun = m > 0.02 ? pick('anêmona', 'esponja') : 'pólipo';
+      else if (g[G.limbs] > 0.5 && m > 0.1) noun = 'lula';
+      else noun = m > 0.05 ? pick('medusa', 'água-viva') : 'pólipo';
+    } else if (!limbs) {
+      if (terra) noun = armor ? 'caramujo' : motil < 0.3 ? 'lesma' : g[G.size] > 0.55 ? 'cobra' : pick('verme', 'planária');
+      else if (motil > 0.55 && m > 0.03) noun = m > 1.5 && carn ? 'tubarão' : g[G.symm] > 0.85 && m > 0.2 ? 'enguia' : 'peixe';
+      else noun = armor ? 'molusco' : 'verme';
+    } else if (armor) {
+      if (terra) noun = tox ? 'escorpião' : m > 0.1 ? 'tatuzão' : g[G.limbs] > 0.85 ? 'centopeia' : 'besouro';
+      else noun = m > 0.2 ? 'lagosta' : 'crustáceo';
+    } else if (terra) {
+      if (m > 1) noun = carn ? pick('fera', 'predador') : pick('pastador', 'colosso');
+      else if (m > 0.08) noun = g[G.camo] > 0.5 ? 'camaleão' : tox ? 'salamandra' : 'lagarto';
+      else noun = carn ? (g[G.limbs] > 0.8 ? 'aranha' : 'aracnóide') : g[G.multi] > 0.8 && g[G.fecund] > 0.7 ? 'formiga' : 'grilo';
+    } else noun = m > 1 ? 'leviatã' : m > 0.1 ? 'nadador' : 'camarão';
+  } else noun = rng.pick(['cristalóide', 'litóvoro', 'geoda-viva', 'filamento-mineral', 'prisma-vivo']);
 
+  const fem = FEM_NOUNS.test(noun);
+  const agree = (w) => (fem && FEM[w] ? FEM[w] : w);
   const parts = [noun];
   const l = g[G.pattern];
-  const cw = l < 0.12 ? 'negro' : l > 0.9 ? 'pálido' : COLOR_PT[Math.floor(g[G.hue] * 9.999)];
-  if (rng.chance(0.75) && !noun.includes(cw)) parts.push(cw);
+  const cw = l < 0.12 ? 'negro' : l > 0.9 ? 'pálido' : l > 0.6 && l < 0.75 ? rng.pick(['listrado', 'pintado']) : COLOR_PT[Math.floor(g[G.hue] * 9.999)];
+  if (rng.chance(0.75) && !noun.includes(cw)) parts.push(agree(cw));
   const tails = [];
   if (ctx.vent) tails.push('das-fontes');
   if (ctx.tidal) tails.push('das-marés');
   if (ctx.deep) tails.push('abissal');
+  if (ctx.place) tails.push(`de-${ctx.place}`, `de-${ctx.place}`);
   if (g[G.size] > 0.72) tails.push('gigante');
-  if (g[G.toxin] > 0.6) tails.push('venenoso');
+  if (g[G.size] < 0.35 && k === 'animal' && g[G.multi] > 0.6) tails.push('anão');
+  if (g[G.toxin] > 0.6) tails.push(g[G.armor] > 0.4 ? 'espinhoso' : 'venenoso');
   if (g[G.sense] > 0.6) tails.push('de-muitos-olhos');
-  if (g[G.topt] < 0.25) tails.push('do-gelo');
+  if (g[G.sense] < 0.08 && k === 'animal') tails.push('cego');
+  if (g[G.camo] > 0.55) tails.push('escondido');
+  if (g[G.limbs] > 0.75 && terra && k === 'animal') tails.push(g[G.motil] > 0.6 ? 'corredor' : 'saltador');
+  if (g[G.topt] < 0.25) tails.push(terra ? 'da-tundra' : 'do-gelo');
   if (g[G.topt] > 0.7) tails.push('termal');
-  if (tails.length && rng.chance(0.7)) parts.push(rng.pick(tails));
+  if (ctx.dry && terra) tails.push('do-deserto');
+  if (tails.length && rng.chance(0.75)) parts.push(agree(rng.pick(tails)));
   const s = parts.join('-');
   return s[0].toUpperCase() + s.slice(1);
 }

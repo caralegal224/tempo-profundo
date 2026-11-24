@@ -19,17 +19,18 @@ export class AudioEngine {
   async init() {
     if (this.ready) { if (this.ctx.state !== 'running') await this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = this.ctx = new AC({ latencyHint: 'interactive' });
+    const ctx = this.ctx = new AC({ latencyHint: 'playback' }); // buffers maiores: sem estalos quando a CPU aperta
+    this.active = 0;
     this.master = ctx.createGain(); this.master.gain.value = this.levels.master;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 3.5; comp.attack.value = 0.006; comp.release.value = 0.3;
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
     this.master.connect(comp).connect(lim).connect(ctx.destination);
     // reverberação de convolução com resposta gerada
-    this.reverb = ctx.createConvolver(); this.reverb.buffer = this.makeIR(5.5, 2.2);
+    this.reverb = ctx.createConvolver(); this.reverb.buffer = this.makeIR(3.6, 2.0);
     this.revOut = ctx.createGain(); this.revOut.gain.value = 0.9;
     this.reverb.connect(this.revOut).connect(this.master);
-    this.shortRev = ctx.createConvolver(); this.shortRev.buffer = this.makeIR(1.2, 3.5);
+    this.shortRev = ctx.createConvolver(); this.shortRev.buffer = this.makeIR(0.7, 3.5);
     this.shortRev.connect(this.master);
     // eco estéreo (ping-pong)
     this.delayIn = ctx.createGain(); this.delayIn.gain.value = 0.32;
@@ -49,7 +50,8 @@ export class AudioEngine {
     // ruídos base
     this.noise = { white: this.makeNoise('white'), pink: this.makeNoise('pink'), brown: this.makeNoise('brown') };
     this.distCurve = this.makeDistCurve(18);
-    this.buildDrone(); this.buildOcean(); this.buildWind(); this.buildDeep();
+    this.crackle = this.makeCrackle(4, 90, 3000, 9000); this.debris = this.makeCrackle(6, 30, 500, 3500);
+    this.buildDrone(); this.buildOcean(); this.buildWind(); this.buildDeep(); this.buildFizz();
     this.ready = true;
     this.nextNote = ctx.currentTime + 2; this.nextChord = ctx.currentTime + 0.1; this.nextChirp = ctx.currentTime + 1; this.nextGrain = ctx.currentTime; this.nextWave = ctx.currentTime; this.nextGust = ctx.currentTime;
     this.chordIdx = 0; this.melody = 0; this.phraseLeft = 0;
@@ -85,6 +87,37 @@ export class AudioEngine {
     }
     return b;
   }
+  // buffer de estalos esparsos pré-renderizados (efervescência microbiana, detritos)
+  makeCrackle(sec, perSec, f0, f1) {
+    const ctx = this.ctx, sr = ctx.sampleRate, n = Math.floor(sec * sr), b = ctx.createBuffer(2, n, sr);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      const count = Math.floor(sec * perSec * (0.8 + Math.random() * 0.4));
+      for (let k = 0; k < count; k++) {
+        const at = Math.floor(Math.random() * (n - sr * 0.05)), len = Math.floor(sr * (0.003 + Math.random() * 0.02));
+        const f = f0 + Math.random() * (f1 - f0), amp = 0.3 + Math.random() * 0.7, ph = Math.random() * 6.28;
+        for (let i = 0; i < len; i++) d[at + i] += Math.sin(ph + i * f * 6.283 / sr) * (Math.random() * 0.6 + 0.4) * amp * Math.exp(-i / (len * 0.25));
+      }
+    }
+    return b;
+  }
+
+  buildFizz() {
+    const ctx = this.ctx;
+    this.fizz = ctx.createGain(); this.fizz.gain.value = 0; this.fizz.connect(this.amb);
+    const s = ctx.createBufferSource(); s.buffer = this.crackle; s.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
+    s.connect(hp).connect(this.fizz); s.start();
+  }
+
+  // limita vozes simultâneas: sons de ambiente/interface são descartados quando o áudio está cheio
+  voice(node, essential) {
+    if (!essential && this.active > 36) return false;
+    this.active++;
+    node.onended = () => { this.active--; };
+    return true;
+  }
+
   makeDistCurve(k) { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / n * 2 - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } return c; }
   noiseSrc(type, loop = true) { const s = this.ctx.createBufferSource(); s.buffer = this.noise[type]; s.loop = loop; s.loopStart = Math.random() * 3; return s; }
 
@@ -232,17 +265,13 @@ export class AudioEngine {
     this.deepOut.gain.setTargetAtTime(dark * 0.25 + (s.events?.volcanic ? 0.35 : 0) + 0.02, t, 1.5);
     // biofonia microbiana: grãos efervescentes
     if (!paused) {
-      const microRate = Math.min(28, s.micro * 0.01) * (0.3 + near);
-      while (this.nextGrain < t + 0.15 && microRate > 0.2) {
-        this.grain(this.nextGrain);
-        this.nextGrain += -Math.log(Math.random()) / microRate;
-      }
-      if (this.nextGrain < t) this.nextGrain = t;
+      const microLvl = Math.min(1, s.micro * 0.0004) * (0.3 + near);
+      this.fizz.gain.setTargetAtTime(microLvl * 0.22, t, 0.8);
       // cantos de animais
       const anRate = Math.min(3.2, s.animals * 0.003) * (0.25 + near * 1.3) * Math.min(1.6, 0.6 + s.speed * 0.15);
       if (anRate > 0.02 && t > this.nextChirp && s.animalVoices.length) {
         const v = s.animalVoices[Math.floor(Math.random() * s.animalVoices.length)];
-        this.call(v, t + 0.05);
+        this.call(v, t + 0.12);
         this.nextChirp = t + 0.2 + -Math.log(Math.random()) / anRate;
       }
       if (s.xeno > 0 && Math.random() < 0.012 * (0.4 + near)) this.crystal(t + 0.1);
@@ -258,8 +287,8 @@ export class AudioEngine {
         this.melody += [-2, -1, -1, 1, 1, 2, 0, 3, -3][Math.floor(Math.random() * 9)];
         this.melody = clamp(this.melody, -3, 9);
         const n = this.scaleNote(this.melody, 2);
-        this.bell(mtof(n), t + 0.05, 0.12 + Math.random() * 0.05, { pan: Math.random() * 1.2 - 0.6 });
-        if (Math.random() < 0.18) this.bell(mtof(n + 12), t + 0.05 + 0.75, 0.04);
+        this.bell(mtof(n), t + 0.12, 0.12 + Math.random() * 0.05, { pan: Math.random() * 1.2 - 0.6, essential: true });
+        if (Math.random() < 0.18) this.bell(mtof(n + 12), t + 0.12 + 0.75, 0.04);
         this.phraseLeft--;
         const beat = 60 / (58 + (s.temp > 25 ? 8 : 0));
         this.nextNote = t + beat * [1, 1, 2, 0.5, 1.5, 3][Math.floor(Math.random() * 6)];
@@ -273,7 +302,9 @@ export class AudioEngine {
   bell(freq, t, amp = 0.15, o = {}) {
     // FM: portadora 1, moduladora 3.5 (metálico suave tipo marimba de vidro)
     const ctx = this.ctx;
-    const car = ctx.createOscillator(), mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain(), pan = ctx.createStereoPanner();
+    const car = ctx.createOscillator();
+    if (!this.voice(car, o.essential || o.bus === this.sfx)) return;
+    const mod = ctx.createOscillator(), mg = ctx.createGain(), g = ctx.createGain(), pan = ctx.createStereoPanner();
     car.frequency.value = freq; mod.frequency.value = freq * (o.ratio || 3.5);
     mg.gain.setValueAtTime(freq * (o.index || 2.2), t); mg.gain.exponentialRampToValueAtTime(freq * 0.05, t + (o.dec || 1.2));
     mod.connect(mg).connect(car.frequency);
@@ -309,6 +340,7 @@ export class AudioEngine {
   // canto de uma espécie: frequência, padrão e timbre vêm do genoma
   call(v, t) {
     const ctx = this.ctx;
+    if (this.active > 28) return;
     const n = v.notes, base = v.freq;
     const pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8;
     const g = ctx.createGain(); g.gain.value = 0;
@@ -326,6 +358,7 @@ export class AudioEngine {
       tt += v.len + v.gap;
     }
     if (v.low) { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = base * 3; g.disconnect(); g.connect(lp).connect(pan); }
+    this.voice(car, true);
     car.start(t); mod.start(t); car.stop(tt + 0.1); mod.stop(tt + 0.1);
   }
 
@@ -337,6 +370,7 @@ export class AudioEngine {
   // ---------- Efeitos de eventos ----------
   noiseBurst({ t, dur, type = 'white', f0 = 1000, f1 = 200, q = 1, amp = 0.4, bus, filt = 'bandpass', attack = 0.01, pan = 0 }) {
     const ctx = this.ctx, s = this.noiseSrc(type, true);
+    if (!this.voice(s, bus !== this.ui)) return null;
     const f = ctx.createBiquadFilter(); f.type = filt; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + attack); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
@@ -356,17 +390,15 @@ export class AudioEngine {
     this.noiseBurst({ t, dur: 2.8, type: 'brown', f0: 900, f1: 60, filt: 'lowpass', amp: 0.9 * size, attack: 0.005 });
     this.noiseBurst({ t: t + 0.02, dur: 0.6, type: 'white', f0: 5000, f1: 300, q: 0.5, amp: 0.35 * size });
     // detritos caindo
-    for (let k = 0; k < 40; k++) {
-      const tt = t + 0.8 + Math.random() * 5;
-      this.noiseBurst({ t: tt, dur: 0.05 + Math.random() * 0.15, type: 'white', f0: 600 + Math.random() * 3000, f1: 200, q: 2, amp: 0.05 + Math.random() * 0.08, pan: Math.random() * 2 - 1 });
-    }
+    const deb = ctx.createBufferSource(), dg = ctx.createGain(); deb.buffer = this.debris; dg.gain.value = 0.35 * size;
+    deb.connect(dg).connect(this.sfx); deb.start(t + 0.8);
     this.noiseBurst({ t: t + 0.5, dur: 9, type: 'brown', f0: 140, f1: 40, filt: 'lowpass', amp: 0.45 * size, attack: 1.5 });
   }
 
   stinger(kind, data = {}) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const ctx = this.ctx, t = ctx.currentTime + 0.03;
-    const gap = { speciation: 1.4, extinction: 1.2, ui: 0.03, hover: 0.04 }[kind] ?? 0;
+    const gap = { speciation: 1.4, extinction: 1.2, ui: 0.05, hover: 0.09, sculpt: 0.15 }[kind] ?? 0;
     if (gap && this.lastStinger[kind] && t - this.lastStinger[kind] < gap) return;
     this.lastStinger[kind] = t;
     const N = (d, o = 2) => mtof(this.scaleNote(d, o));

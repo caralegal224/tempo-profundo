@@ -1,0 +1,12 @@
+import { randomPlanet } from '../src/planet.js';
+import { World } from '../src/sim.js';
+import { presetGenome } from '../src/genome.js';
+const p = randomPlanet(+(process.argv[2] || 2)); const w = new World(p);
+const v = w.vents[0]; w.seed(presetGenome('micro', p), v.x, v.y, 12);
+for (let s = 0; s < 900; s++) w.step();
+const s = w.snapshots[Math.floor(w.snapshots.length / 2)];
+console.log('snapshot em', (s.years / 1e6).toFixed(0), 'Ma com', s.n, 'organismos; agora', w.count, 'vivos', w.living);
+w.restore(s);
+console.log('depois de restaurar:', w.count, 'organismos,', w.living, 'espécies vivas, ano', (w.years / 1e6).toFixed(0), 'Ma');
+for (let k = 0; k < 50; k++) w.step();
+console.log('50 passos depois:', w.count, 'organismos,', w.living, 'espécies');

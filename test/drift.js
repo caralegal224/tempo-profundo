@@ -1,0 +1,15 @@
+import { randomPlanet } from '../src/planet.js';
+import { World } from '../src/sim.js';
+import { presetGenome } from '../src/genome.js';
+const p = randomPlanet(+(process.argv[2] || 3)); const w = new World(p);
+console.log('placas', w.tect.plates.length, 'continentes', w.tect.continents.map((c) => `${c.name}(${c.n})`).join(', '));
+const land0 = Float32Array.from(w.land);
+const v = w.vents[0]; w.seed(presetGenome('micro', p), v.x, v.y, 12);
+let t = Date.now(); w.tect.startJob(2); while (!w.tect.work(1000)); console.log('um rearranjo (ms):', Date.now() - t);
+t = Date.now();
+for (let s = 0; s < +(process.argv[3] || 1500); s++) w.step();
+let diff = 0; for (let i = 0; i < land0.length; i++) if (land0[i] !== w.land[i]) diff++;
+console.log('passos (s):', ((Date.now() - t) / 1000).toFixed(1), '| células que mudaram terra/mar:', diff, 'de', land0.length);
+console.log('continentes agora:', w.tect.continents.map((c) => `${c.name}${c.super ? '*' : ''}(${c.n})`).join(', '));
+console.log('vivas', w.living, 'fontes', w.vents.length);
+console.log(w.log.filter((l) => /continente|supercontinente/.test(l.text)).map((l) => `${(l.years / 1e9).toFixed(2)} Ga ${l.text}`).join('\n'));

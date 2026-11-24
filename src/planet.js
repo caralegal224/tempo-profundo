@@ -90,6 +90,7 @@ export function randomPlanet(seed) {
     volcanism: +rng.range(0.15, 0.9).toFixed(2),
     roughness: +rng.range(0.35, 0.85).toFixed(2),
     continents: rng.int(2, 7),
+    tectonics: +rng.range(0.5, 1.6).toFixed(2),
     moons: [],
   };
   p.mass = +(Math.pow(p.radius, 3) * rng.range(0.75, 1.15)).toFixed(2);
@@ -156,8 +157,16 @@ function normalize(a) {
 
 // nível do mar a partir da fração de água (quantil da elevação)
 export function seaLevelFor(elev, water) {
-  const s = Float32Array.from(elev).sort();
-  return s[Math.min(s.length - 1, Math.floor(clamp(water, 0, 0.999) * s.length))];
+  // quantil por histograma (bem mais rápido que ordenar 200 mil valores)
+  const B = 4096, h = new Uint32Array(B);
+  let mn = Infinity, mx = -Infinity;
+  for (let i = 0; i < elev.length; i++) { const e = elev[i]; if (e < mn) mn = e; if (e > mx) mx = e; }
+  const k = (B - 1) / Math.max(1e-6, mx - mn);
+  for (let i = 0; i < elev.length; i++) h[((elev[i] - mn) * k) | 0]++;
+  const target = clamp(water, 0, 0.999) * elev.length;
+  let acc = 0;
+  for (let b = 0; b < B; b++) { acc += h[b]; if (acc >= target) return mn + (b + 0.5) / k; }
+  return mx;
 }
 
 // pontos hidrotermais / vulcânicos

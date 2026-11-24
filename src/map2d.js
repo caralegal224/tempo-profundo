@@ -123,6 +123,29 @@ export class Map2D {
     for (const tx of tiles) for (let lon = 0; lon < 360; lon += 30) { const xx = tx + lon / 360 * mapW; ctx.moveTo(xx, Math.max(0, y0)); ctx.lineTo(xx, Math.min(H, y0 + mapH)); }
     ctx.stroke();
 
+    // bordas de placas tectônicas
+    if (opts.showPlates && w.tect?.plates) {
+      ctx.globalAlpha = 0.6; ctx.imageSmoothingEnabled = false;
+      for (const tx of tiles) ctx.drawImage(w.tect.boundaryCanvas(), tx, y0, mapW, mapH);
+      ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true;
+    }
+    // nomes dos continentes, em estilo cartográfico
+    if (opts.showNames && w.tect?.continents) {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const c of w.tect.continents) {
+        const [x, y] = this.toScreen(c.u, c.v);
+        if (x < -100 || x > W + 100 || y < -20 || y > H + 20) continue;
+        const big = c.super ? 1.5 : c.n > 400 ? 1.15 : c.n > 120 ? 1 : 0.8;
+        ctx.font = `600 ${Math.round(11 * big)}px "IBM Plex Mono", monospace`;
+        if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(5 * big)}px`;
+        const t = c.name.toUpperCase();
+        ctx.fillStyle = 'rgba(8,10,12,0.55)'; ctx.fillText(t, x + 1, y + 1);
+        ctx.fillStyle = c.super ? 'rgba(240,200,140,0.85)' : 'rgba(236,232,214,0.62)'; ctx.fillText(t, x, y);
+      }
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    }
+
     // fontes hidrotermais
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 2.2);
     for (const v of w.vents) {

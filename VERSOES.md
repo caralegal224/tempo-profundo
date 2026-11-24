@@ -21,7 +21,25 @@ Cada versão menor tem um **nome** e uma lista dividida em três partes: **Adiç
 
 ## Histórico
 
-### 1.2 — Teia Alimentar *(atual)*
+### 1.3 — Deriva *(atual)*
+**Adições**
+- **Tectônica de placas:** de 6 a 12 placas giram sobre o planeta. Colisões erguem cordilheiras, as fendas abrem novos oceanos com dorsais e os seres vivos viajam com a sua placa. A cada ~40° de giro as placas se reorganizam, num ciclo de supercontinentes.
+- **Continentes com nome:** cada massa de terra recebe um nome, que é herdado enquanto ela existir. A crônica registra quando um continente se parte e quando nasce um supercontinente ("Pan-").
+- Camadas **Nomes** e **Placas** no mapa 2D; controle de **Tectônica** (velocidade das placas) no painel do planeta.
+- Fontes termais em pontos quentes fixos (formam cadeias de ilhas conforme as placas passam) e ao longo das bordas de placa.
+- **Modo Andar** na superfície: WASD ou setas, Shift para correr, Q/E para subir e descer na água e no microscópio, arrastar para olhar, clique no chão para ir até lá. O terreno se estende conforme você anda.
+- **Nomenclatura ampliada:** novas raízes gregas e latinas (dieta, camuflagem, profundezas, litoral…), mais terminações de gênero, epítetos novos (*carnivorus*, *occultus*, *caecus*, *borealis*…) e epítetos geográficos a partir do continente de origem (*pansararensis*). Nomes populares bem mais variados (diatomácea, foraminífero, escorpião, enguia, lula, palmeira, cacto, orelha-de-pau…), com concordância de gênero e origem ("…-de-Pansararea").
+
+**Melhorias**
+- **Som sem travadas:** o motor divide o trabalho de cada passo em pedaços de poucos milissegundos (antes, em 100 Ma por passo, o jogo congelava por até 200 ms várias vezes por segundo). O áudio usa buffers maiores, uma reverberação mais leve, estalos microbianos pré-renderizados e um limite de vozes simultâneas: de ~100–140 para menos de 40 nós de som criados por segundo.
+- Superfície com sombras, textura de detalhe no chão, rochas mais arredondadas, nuvens no céu e vegetação rasteira em escala real (musgo vira tom no chão, ervas viram tufos).
+- Criaturas com pele padronizada pelo genoma: contra-sombreamento, listras, manchas ou rosetas.
+- Repintura do mapa e cálculo do nível do mar muito mais rápidos.
+
+**Mudanças**
+- Comandos de teclado da superfície só valem com o modo Andar ligado.
+
+### 1.2 — Teia Alimentar
 **Adições**
 - **Descer à superfície:** botão "Descer" (escolha um ponto no mapa ou no globo) e "Descer até aqui" no inspetor. Mostra terreno, céu com hora local e sol da estrela do planeta, ou o fundo do mar com luz que diminui com a profundidade (no abismo, só pontos bioluminescentes). As criaturas aparecem em escala real, se movem e podem ser clicadas para inspeção.
 - **Quatro escalas de observação:** Microscópio (0,8 mm de campo, campo escuro com ocular), Lupa (4 cm), Solo (3 m) e Paisagem (120 m), com régua de escala. Organismos pequenos demais viram pontos; os grandes demais são avisados.
@@ -70,7 +88,7 @@ Os nomes e conteúdos abaixo são uma proposta e podem mudar a qualquer momento.
 | Versão | Nome proposto | Foco |
 |---|---|---|
 | ~~1.2~~ | ~~Teia Alimentar~~ | Lançada |
-| 1.3 | Deriva | Placas tectônicas e deriva continental ao longo de centenas de milhões de anos |
+| ~~1.3~~ | ~~Deriva~~ | Lançada |
 | 1.4 | Simbiose | Endossimbiose, líquens, parasitismo e mutualismo como eventos evolutivos |
 | **1.5** | Arquivo | Salvar e carregar partidas inteiras; exportar e importar o Cofre da Vida · **envio ao GitHub** |
 | 1.6 | Biomas | Biomas emergentes (florestas, recifes, desertos) com efeito no clima e no som |

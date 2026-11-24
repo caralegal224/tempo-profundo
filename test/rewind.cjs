@@ -14,6 +14,7 @@ const { chromium } = require('playwright'); const path=require('path');
   await p.waitForTimeout(400);
   await p.screenshot({ path: '/tmp/claude-0/shots/16-rewind.png' });
   const before = await p.evaluate(() => app.world.years);
+  console.log('vivas antes', await p.evaluate(() => app.world.living), 'alvo tem', await p.evaluate(() => app.rewindTarget && app.rewindTarget.n), 'organismos');
   await p.click('#rw-yes'); await p.waitForTimeout(300);
   console.log('antes', (before/1e9).toFixed(3), 'Ga → depois', (await p.evaluate(() => app.world.years)/1e9).toFixed(3), 'Ga; vivas', await p.evaluate(() => app.world.living));
   await b.close();

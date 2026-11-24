@@ -7,9 +7,35 @@ const geoCache = {};
 function geo(key, make) { return geoCache[key] || (geoCache[key] = make()); }
 
 function mat(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color: new THREE.Color(color[0], color[1], color[2]), roughness: opts.rough ?? 0.65, metalness: opts.metal ?? 0.0, transparent: !!opts.opacity, opacity: opts.opacity ?? 1, emissive: opts.emissive ? new THREE.Color(...opts.emissive) : new THREE.Color(0, 0, 0), flatShading: !!opts.flat, side: opts.side ?? THREE.FrontSide });
+  const c = opts.map ? [1, 1, 1] : color;
+  return new THREE.MeshStandardMaterial({ map: opts.map || null, color: new THREE.Color(c[0], c[1], c[2]), roughness: opts.rough ?? 0.65, metalness: opts.metal ?? 0.0, transparent: !!opts.opacity, opacity: opts.opacity ?? 1, emissive: opts.emissive ? new THREE.Color(...opts.emissive) : new THREE.Color(0, 0, 0), flatShading: !!opts.flat, side: opts.side ?? THREE.FrontSide });
 }
 const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+
+// pele/casca com padrão vindo do genoma: contra-sombreamento, listras, manchas ou rosetas
+const texCache = new Map();
+function patternTex(g, color, seed) {
+  const pat = g[G.pattern], kind = Math.floor(pat * 7) % 4; // 0 liso, 1 listras, 2 manchas, 3 rosetas
+  const key = color.map((x) => x.toFixed(2)).join() + ':' + kind + ':' + (seed % 5);
+  if (texCache.has(key)) return texCache.get(key);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d'), rng = new RNG(seed);
+  const css = (k, a = 1) => `rgba(${Math.min(255, color[0] * 255 * k) | 0},${Math.min(255, color[1] * 255 * k) | 0},${Math.min(255, color[2] * 255 * k) | 0},${a})`;
+  const grd = ctx.createLinearGradient(0, 0, 0, 128); // dorso escuro, ventre claro
+  grd.addColorStop(0, css(0.8)); grd.addColorStop(0.55, css(1.05)); grd.addColorStop(1, css(1.45));
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, 256, 128);
+  const dark = css(0.45, 0.85);
+  if (kind === 1) { const n = 6 + Math.floor(rng.next() * 8); ctx.fillStyle = dark; for (let k = 0; k < n; k++) { const x = (k + 0.5) / n * 256; ctx.beginPath(); ctx.moveTo(x - 4, 0); ctx.bezierCurveTo(x + 10, 30, x - 10, 60, x + 3, 84); ctx.lineTo(x + 10, 84); ctx.bezierCurveTo(x, 60, x + 18, 30, x + 6, 0); ctx.fill(); } }
+  if (kind === 2) { ctx.fillStyle = dark; for (let k = 0; k < 60; k++) { ctx.beginPath(); ctx.ellipse(rng.next() * 256, rng.next() * 90, 3 + rng.next() * 7, 3 + rng.next() * 5, rng.next() * 3, 0, 6.283); ctx.fill(); } }
+  if (kind === 3) { for (let k = 0; k < 40; k++) { const x = rng.next() * 256, y = rng.next() * 90, r = 5 + rng.next() * 5; ctx.strokeStyle = dark; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke(); ctx.fillStyle = css(0.7, 0.8); ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, 6.283); ctx.fill(); } }
+  // textura fina (escamas/poros)
+  const img = ctx.getImageData(0, 0, 256, 128), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = (rng.next() - 0.5) * 18; d[i] += v; d[i + 1] += v; d[i + 2] += v; }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+  texCache.set(key, t);
+  return t;
+}
 
 // Retorna um Group com altura ~1 unidade (escala aplicada por quem usa)
 export function buildCreature(g, color, seed = 1) {
@@ -21,7 +47,7 @@ export function buildCreature(g, color, seed = 1) {
   const sphLo = geo('sphLo', () => new THREE.SphereGeometry(1, 10, 8));
   const cyl = geo('cyl', () => new THREE.CylinderGeometry(1, 1, 1, 8, 1));
   const cone = geo('cone', () => new THREE.ConeGeometry(1, 1, 8, 1));
-  const body = mat(color);
+  const body = kindOf(g) === 'animal' ? mat(color, { map: patternTex(g, color, seed) }) : mat(color);
   const dark = mat(shade(color, 0.55));
   const light = mat([Math.min(1, color[0] * 1.3 + 0.15), Math.min(1, color[1] * 1.3 + 0.15), Math.min(1, color[2] * 1.3 + 0.15)]);
 

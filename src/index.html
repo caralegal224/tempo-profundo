@@ -248,7 +248,7 @@ table.sp .liv { color: var(--lichen); }
   #scale-box .val b { min-width: 0; font-size: 12px; white-space: nowrap; }
   #clock { padding: 0 8px; }
   #clock b { font-size: 15px; }
-  #layerseg { display: none !important; }
+  #layerseg, #layerseg2 { display: none !important; }
   #layers { flex-direction: row; padding: 6px; }
   #plate .stat:nth-child(4) { display: none; }
   #plate .des { display: none; }
@@ -306,6 +306,7 @@ table.sp .liv { color: var(--lichen); }
   <div class="panel" id="layers">
     <div class="seg" id="viewseg"><button data-view="2d" class="on">2D</button><button data-view="3d">3D</button><button data-view="ground" title="Escolha um ponto e desça até a superfície">Descer</button></div>
     <div class="seg" id="layerseg"><button data-layer="clouds" class="on" title="Nuvens">Nuv</button><button data-layer="night" class="on" title="Dia e noite">Noite</button><button data-layer="moons" class="on" title="Pontos sublunares">Luas</button></div>
+    <div class="seg" id="layerseg2"><button data-layer="names" class="on" title="Nomes dos continentes">Nomes</button><button data-layer="plates" title="Bordas das placas tectônicas">Placas</button></div>
     <div class="seg"><button id="sound-btn" title="Som">Som</button></div>
   </div>
   <div class="panel" id="mixer" hidden>
@@ -334,7 +335,7 @@ table.sp .liv { color: var(--lichen); }
 </aside>
 
 <div id="scope" hidden></div>
-<div id="ground-hud" class="panel" hidden><div class="where" id="gh-where"></div><div class="seg" id="gh-scales"></div><div class="note" id="gh-note"></div><button class="btn small" id="gh-exit">Voltar à órbita</button></div>
+<div id="ground-hud" class="panel" hidden><div class="where" id="gh-where"></div><div class="seg" id="gh-scales"></div><div class="note" id="gh-note"></div><div class="row" style="justify-content:center"><button class="btn small" id="gh-walk">Andar</button><button class="btn small" id="gh-exit">Voltar à órbita</button></div><div class="note" id="gh-help" hidden>WASD ou setas para andar · Shift corre · arraste para olhar · clique no chão para ir até lá</div></div>
 <div id="ground-bar" hidden><span id="gh-bar"></span><i></i></div>
 <div id="ticker"></div>
 <div id="toast" class="panel"></div>

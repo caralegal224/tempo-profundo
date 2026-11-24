@@ -2,6 +2,7 @@
 import { RNG, clamp, lerp, fmtYears } from './util.js';
 import { HW, HH, GW, GH, derive, seaLevelFor, generateTerrain, generateVents, stampElevation, STARS } from './planet.js';
 import { indivPerAgent, NG, G, phenotype, geneDistance, mutate, innovationsOf, INNOV_BY_KEY, kindOf, cloneG, speciesColor } from './genome.js';
+import { Tectonics } from './tectonics.js';
 import { makeGenusName, makeEpithet, makeCommonName, cladeName } from './taxonomy.js';
 
 export const MAX = 4200;
@@ -73,7 +74,13 @@ export class World {
     this.sea = seaLevelFor(this.elevHi, planet.water);
     this.elevVersion = (this.elevVersion || 0) + 1;
     this.rebuildGrid();
+    if (!this.tect) this.tect = new Tectonics(this);
+    if (!keepTerrain || !this.tect.plates) this.tect.init(planet, this.elevHi);
+    this.forceKey = true;
   }
+
+  // relevo foi editado à mão (escultura, cratera): o próximo snapshot guarda o terreno
+  terrainEdited() { this.forceKey = true; this.tect?.bake(); }
 
   reset() {
     this.alive.fill(0); this.free = []; for (let i = MAX - 1; i >= 0; i--) this.free.push(i);
@@ -238,10 +245,11 @@ export class World {
   newSpecies(g, parentId, x, y, opts = {}) {
     const parent = parentId >= 0 ? this.species[parentId] : null;
     const c = Math.min(GH - 1, y | 0) * GW + Math.min(GW - 1, x | 0);
-    const ctx = { vent: this.vent[c] > 0.35, tidal: this.tidal[c] > 0.4, deep: this.depth[c] > 0.55, first: !this.species.length };
+    const cont = this.land[c] && this.tect ? this.tect.continentAt(x, y) : null;
+    const ctx = { vent: this.vent[c] > 0.35, tidal: this.tidal[c] > 0.4, deep: this.depth[c] > 0.55, first: !this.species.length, lat: (0.5 - y / GH) * 180, place: cont ? cont.name : null, dry: this.land[c] && this.moist[c] < 0.3 };
     let genus = parent ? parent.genus : -1;
     if (genus < 0 || geneDistance(g, this.genera[genus].ref) > 0.62 || kindOf(g) !== this.genera[genus].kind) {
-      const name = opts.genusName || makeGenusName(g, this.rng, this.genusNames);
+      const name = opts.genusName || makeGenusName(g, this.rng, this.genusNames, ctx);
       this.genusNames.add(name);
       genus = this.genera.length;
       this.genera.push({ id: genus, name, ref: cloneG(g), kind: kindOf(g), born: this.years });
@@ -343,10 +351,30 @@ export class World {
   step() {
     const sc = this.scale;
     for (let k = 0; k < sc.sub; k++) this.tick(sc.years / sc.sub);
+    while (this.tect.job && !this.tect.work(100));
+  }
+
+  // fila de subpassos: o jogo executa só o que cabe no orçamento de cada quadro
+  queueStep() {
+    const sc = this.scale;
+    this.queue = this.queue || [];
+    this.queue.push([sc.years / sc.sub, sc.sub]);
+  }
+  get queued() { let n = 0; for (const q of this.queue || []) n += q[1]; return n; }
+  runTicks(budgetMs) {
+    const t0 = performance.now();
+    while (this.queue && this.queue.length) {
+      const q = this.queue[0];
+      this.tick(q[0]);
+      if (--q[1] <= 0) this.queue.shift();
+      if (performance.now() - t0 > budgetMs) break;
+    }
+    if (this.tect.job) this.tect.work(3);
   }
 
   tick(dy) {
     this.years += dy; this.stepN++;
+    this.tect.advance(dy);
     const geo = dy / 1e6; // fração de milhão de anos
     const evo = evoRate(dy);
     this.evo = evo;
@@ -664,9 +692,10 @@ export class World {
       for (let j = 0; j < NG; j++) gen[k * NG + j] = Math.round(this.GEN[i * NG + j] * 65535);
     }
     let elev = this.lastSnapElev;
-    if (!elev || elev.version !== this.elevVersion) {
-      elev = { version: this.elevVersion, data: Float32Array.from(this.elevHi), vents: this.vents.map((v) => ({ ...v })), water: this.planet.water };
-      this.lastSnapElev = elev;
+    // quadros-chave do relevo: a deriva muda o terreno o tempo todo, então guardamos só de vez em quando
+    if (!elev || (elev.version !== this.elevVersion && (this.forceKey || this.stepN - elev.step >= 60))) {
+      elev = { version: this.elevVersion, step: this.stepN, data: Float32Array.from(this.elevHi), vents: this.vents.map((v) => ({ ...v })), water: this.planet.water, tect: this.tect.snapshot() };
+      this.lastSnapElev = elev; this.forceKey = false;
     }
     const s = {
       step: this.stepN, years: this.years, n, f, sp, gen,
@@ -684,6 +713,7 @@ export class World {
   }
 
   restore(s) {
+    this.queue = [];
     this.alive.fill(0); this.free = []; for (let i = MAX - 1; i >= 0; i--) this.free.push(i); this.count = 0;
     this.species.length = s.nSpecies; this.genera.length = s.nGenera; this.clades.length = s.nClades;
     this.genusNames = new Set(this.genera.map((g) => g.name)); this.binomials = new Set(this.species.map((x) => this.genera[x.genus].name + ' ' + x.epithet)); this.cladeNames = new Set(this.clades.map((c) => c.name));
@@ -695,7 +725,8 @@ export class World {
     if (s.elev.version !== this.elevVersion) {
       this.elevHi.set(s.elev.data); this.vents = s.elev.vents.map((v) => ({ ...v }));
       this.planet.water = s.elev.water; this.sea = seaLevelFor(this.elevHi, this.planet.water);
-      this.elevVersion = s.elev.version; this.rebuildGrid();
+      if (s.elev.tect) this.tect.restore(s.elev.tect);
+      this.elevVersion = s.elev.version + 0.5; this.rebuildGrid();
     }
     this.lastSnapElev = s.elev;
     const g = new Float32Array(NG);
@@ -735,7 +766,7 @@ export class World {
     if (type === 'impact') {
       const r = opt.radius ?? 0.06, u = opt.u, v = opt.v;
       stampElevation(this.elevHi, u, v, r * 0.55, 0.35 + r * 2, true);
-      this.elevVersion++; this.rebuildGrid();
+      this.elevVersion++; this.terrainEdited(); this.rebuildGrid();
       killWhere((i) => { const d = angDist(i, u, v) / (r * 6.283 * 1.6); return d < 1 || (d < 3 && rng.next() < 0.6 / d); });
       this.paintAnom(u, v, r * 1.1, 30);
       this.events.push({ type, total: 70 + r * 300, left: 70 + r * 300, dT: -6 - r * 90, ash: clamp(0.25 + r * 6, 0, 0.9) });
@@ -743,8 +774,8 @@ export class World {
     } else if (type === 'volcanic') {
       const u = opt.u, v = opt.v;
       stampElevation(this.elevHi, u, v, 0.05, 0.12);
-      this.vents.push({ x: u, y: v, power: 1.3 });
-      this.elevVersion++; this.rebuildGrid();
+      this.vents.push({ x: u, y: v, power: 1.3 }); this.tect.hotspots.push({ x: u, y: v, power: 1.3 });
+      this.elevVersion++; this.terrainEdited(); this.rebuildGrid();
       killWhere((i) => angDist(i, u, v) < 0.35 && rng.next() < 0.7);
       this.paintAnom(u, v, 0.08, 22);
       this.events.push({ type, total: 200, left: 200, dT: 9, ash: 0.35 });
@@ -824,11 +855,12 @@ export class World {
   }
 
   editTerrain(u, v, r, amount) {
+    if (this.tect) { this.tect.job = null; this.tect.hold = performance.now(); }
     stampElevation(this.elevHi, u, v, r, amount);
     this.elevVersion++;
   }
-  commitTerrain() { this.sea = seaLevelFor(this.elevHi, this.planet.water); this.rebuildGrid(); this.updateClimate(); }
-  addVent(u, v) { this.vents.push({ x: u, y: v, power: 1 }); this.elevVersion++; this.rebuildGrid(); }
+  commitTerrain() { this.terrainEdited(); this.sea = seaLevelFor(this.elevHi, this.planet.water); this.rebuildGrid(); this.updateClimate(); }
+  addVent(u, v) { this.vents.push({ x: u, y: v, power: 1 }); this.tect.hotspots.push({ x: u, y: v, power: 1 }); this.terrainEdited(); this.elevVersion++; this.rebuildGrid(); }
 
   lineage(sid) {
     const out = []; let s = sid;

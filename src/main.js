@@ -25,7 +25,7 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
   return e;
 }
-export const VERSION = '1.2', VERSION_NAME = 'Teia Alimentar';
+export const VERSION = '1.3', VERSION_NAME = 'Deriva';
 const SPEEDS = { 1: 3, 2: 8, 3: 16, 4: 32, 5: 64 };
 const KIND_DESC = {
   micro: 'Uma célula simples que absorve matéria orgânica dissolvida e um pouco de energia química. O ponto de partida mais versátil.',
@@ -101,7 +101,7 @@ class App {
     this.audio = new AudioEngine();
     this.view = '3d'; this.started = false; this.paused = false; this.speed = 2; this.acc = 0;
     this.tool = 'observe'; this.pending = null; this.sel = null; this.follow = false;
-    this.layers = { clouds: true, night: true, moons: true };
+    this.layers = { clouds: true, night: true, moons: true, names: true, plates: false };
     this.vault = LS.get('tp.vault', []);
     this.kingdomNames = {};
     this.genesisKind = 'micro';
@@ -257,7 +257,9 @@ class App {
       const dx = e.clientX - down.lx, dy = e.clientY - down.ly;
       down.moved += Math.abs(dx) + Math.abs(dy); down.lx = e.clientX; down.ly = e.clientY;
       if (down.sculpt) { this.sculptAt(e.clientX, e.clientY, false); return; }
-      if (cv === cg) {
+      if (cv === cg && this.ground.walk) {
+        this.ground.look(dx, dy);
+      } else if (cv === cg) {
         this.ground.yaw -= dx * 0.006; this.ground.pitch += dy * 0.005; this.ground.vyaw = -dx * 0.006 / 0.016 * 0.25;
       } else if (cv === c2) {
         const s = this.map.scale; this.map.cx -= dx / (SW * s); this.map.cy -= dy / (SH * s); this.map.clampView();
@@ -287,7 +289,11 @@ class App {
     c2.addEventListener('wheel', (e) => { e.preventDefault(); this.map.zoomAt(e.clientX, e.clientY, Math.pow(1.0018, -e.deltaY)); }, { passive: false });
     cg.addEventListener('wheel', (e) => { e.preventDefault(); const g = this.ground; g.targetDist = clamp(g.targetDist * Math.pow(1.0015, e.deltaY), 3, 60); }, { passive: false });
     c3.addEventListener('wheel', (e) => { e.preventDefault(); const d = this.v3.targetDist; this.v3.targetDist = clamp(1 + (d - 1) * Math.pow(1.0016, e.deltaY), 1.035, 7); }, { passive: false });
+    const WALK_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'pageup', 'pagedown']);
+    addEventListener('keyup', (e) => { this.ground.keys.delete(e.key.toLowerCase()); });
+    addEventListener('blur', () => this.ground.keys.clear());
     addEventListener('keydown', (e) => {
+      if (this.view === 'ground' && this.ground.walk && !e.target.closest('input, [contenteditable], select, textarea') && WALK_KEYS.has(e.key.toLowerCase())) { this.ground.keys.add(e.key.toLowerCase()); e.preventDefault(); return; }
       if (e.target.closest('input, [contenteditable], select, textarea')) return;
       if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
       else if (e.key === 'Escape') { if (this.pending) this.cancelPending(); else if (this.view === 'ground') this.exitGround(); else if (!$('#atlas').hidden) this.closeAtlas(); else if ($('#inspector').classList.contains('open')) this.deselect(); else this.closeDrawer(); }
@@ -316,6 +322,7 @@ class App {
     if (cv === $('#cground')) {
       const o = this.ground.pick(x, y, cv.getBoundingClientRect());
       if (o) { const w = this.world; if (w.alive[o.agent] && w.aid[o.agent] === o.aid) this.selectAgent(o.agent); else this.selectSpecies(o.sid); }
+      else if (this.ground.walk) this.ground.walkTo(x, y, cv.getBoundingClientRect());
       return;
     }
     const uv = this.screenToUV(x, y, cv);
@@ -329,16 +336,22 @@ class App {
 
   // ---------- Superfície ----------
   enterGround(u, v, scaleIdx, focusSid) {
+    if (this.ground.walk) this.toggleWalk(false);
     this.ground.enter(u, v, scaleIdx, focusSid);
     this.setView('ground', true);
     this.buildGroundScales();
     this.updateGroundHud({ nightVisible: 0, displayYears: this.world.years });
     this.sfx('milestone');
   }
-  exitGround() { this.setView(this.lastOrbitView || '2d'); }
+  exitGround() { if (this.ground.walk) this.toggleWalk(false); this.setView(this.lastOrbitView || '2d'); }
+  toggleWalk(on = !this.ground.walk) {
+    this.ground.setWalk(on);
+    $('#gh-walk').textContent = on ? 'Orbitar' : 'Andar'; $('#gh-walk').classList.toggle('primary', on); $('#gh-help').hidden = !on;
+    this.sfx('panel', { open: on });
+  }
   buildGroundScales() {
     const box = $('#gh-scales'); box.innerHTML = '';
-    GROUND_SCALES.forEach((s, k) => box.append(h('button', { class: k === this.ground.scaleIdx ? 'on' : '', onclick: () => { this.ground.setScale(k); this.buildGroundScales(); $('#scope').hidden = !this.ground.micro; this.sfx('scale', { idx: k * 2 }); } }, s.label)));
+    GROUND_SCALES.forEach((s, k) => box.append(h('button', { class: k === this.ground.scaleIdx ? 'on' : '', onclick: () => { if (this.ground.walk) this.toggleWalk(false); this.ground.setScale(k); this.buildGroundScales(); $('#scope').hidden = !this.ground.micro; this.sfx('scale', { idx: k * 2 }); } }, s.label)));
     $('#scope').hidden = !this.ground.micro;
   }
   updateGroundHud(opts) {
@@ -419,6 +432,7 @@ class App {
     $('#insp-x').onclick = () => this.deselect();
     $('#atlas-x').onclick = () => this.closeAtlas();
     $$('#viewseg button').forEach((b) => b.onclick = () => { if (b.dataset.view === 'ground' && this.view === 'ground') return; this.setView(b.dataset.view); });
+    $$('#layerseg2 button').forEach((b) => b.onclick = () => { const k = b.dataset.layer; this.layers[k] = !this.layers[k]; b.classList.toggle('on', this.layers[k]); this.sfx('ui', { pitch: this.layers[k] ? 1.2 : 0.9 }); });
     $$('#layerseg button').forEach((b) => b.onclick = () => { const k = b.dataset.layer; this.layers[k] = !this.layers[k]; b.classList.toggle('on', this.layers[k]); this.sfx('ui', { pitch: this.layers[k] ? 1.2 : 0.9 }); });
     $('#sound-btn').onclick = () => { $('#mixer').hidden = !$('#mixer').hidden; this.sfx('panel', { open: !$('#mixer').hidden }); };
     for (const k of ['master', 'music', 'amb', 'sfx', 'ui']) {
@@ -429,6 +443,7 @@ class App {
     }
     $('#mute-btn').onclick = () => { this.audio.setMuted(!this.audio.muted); $('#mute-btn').textContent = this.audio.muted ? 'Ativar som' : 'Silenciar'; };
     $('#gh-exit').onclick = () => this.exitGround();
+    $('#gh-walk').onclick = () => this.toggleWalk();
     $('#t-play').onclick = () => this.togglePause();
     $('#t-step').onclick = () => { if (!this.paused) this.togglePause(); this.world.step(); this.painter.compose(); this.sfx('ui'); };
     $('#t-back').onclick = () => this.rewindStep();
@@ -670,6 +685,7 @@ class App {
     out.push(this.slider('Inclinação axial', 0, 80, 0.5, p.tilt, (v) => `${v.toFixed(1)}°`, (v) => { p.tilt = v; }, () => apply(false)));
     out.push(this.slider('Duração do dia', 4, 200, 0.5, p.dayHours, (v) => `${v.toFixed(1)} h`, (v) => { p.dayHours = v; }, () => apply(false)));
     out.push(this.slider('Raio', 0.3, 2.5, 0.01, p.radius, (v) => `${v.toFixed(2)} R⊕`, (v) => { p.mass = +(p.mass * Math.pow(v / p.radius, 3)).toFixed(3); p.radius = v; refreshFacts(); }, () => apply(false)));
+    out.push(this.slider('Tectônica', 0, 3, 0.05, p.tectonics ?? 1, (v) => v < 0.02 ? 'placas paradas' : `${v.toFixed(2)}× · ${w.tect?.plates?.length || 0} placas`, (v) => { p.tectonics = v; }));
     out.push(this.slider('Vulcanismo', 0, 1, 0.01, p.volcanism, (v) => `${Math.round(v * 100)}%`, (v) => { p.volcanism = v; }, () => { w.vents = generateVents(p, w.elevHi); w.elevVersion++; apply(true); }));
     // luas
     out.push(h('div', { class: 'label', style: 'margin-top:4px' }, `Luas (${p.moons.length})`));
@@ -1148,17 +1164,21 @@ class App {
       this.acc += dt * sps;
       let n = Math.floor(this.acc); this.acc -= n;
       const t0 = performance.now();
-      while (n-- > 0) { w.step(); if (performance.now() - t0 > 14) { this.acc = 0; break; } }
+      // enfileira passos sem deixar a fila crescer além de ~0,5 s de trabalho
+      while (n-- > 0 && w.queued < TIME_SCALES[w.scaleIdx].sub * Math.max(2, sps / 2)) w.queueStep();
+      w.runTicks(9);
+      void t0;
     }
     const interp = this.paused ? 0 : this.acc;
     const displayYears = w.years + interp * sc.years;
     const dayRate = (this.paused ? 0 : sps) * sc.years * 365.25 * 24 / w.planet.dayHours;
     const nightVisible = this.layers.night && sc.years <= 1 / 12 + 1e-9 ? clamp(1 - (dayRate - 0.6) / 2) : 0;
     const tideVisible = this.layers.moons && w.planet.moons.length && sc.years <= 1 / 12 + 1e-9 ? clamp(1 - (dayRate * 2 - 1) / 3) : 0;
-    const opts = { displayYears, nightVisible, tideVisible, clouds: this.layers.clouds, showMoons: this.layers.moons && this.started, interp, filterSpecies: this.filterSpecies ?? -1, paused: this.paused };
+    const opts = { displayYears, nightVisible, tideVisible, clouds: this.layers.clouds, showMoons: this.layers.moons && this.started, showPlates: this.layers.plates, showNames: this.layers.names && this.started, interp, filterSpecies: this.filterSpecies ?? -1, paused: this.paused };
     const tm = this.timers;
     tm.compose += dt; tm.hud += dt; tm.audio += dt; tm.tl += dt; tm.insp += dt;
-    if (tm.compose > (this.paused ? 1 : 0.35)) { tm.compose = 0; this.painter.compose(); }
+    if (tm.compose > (this.paused ? 1 : 0.5)) { tm.compose = 0; this.painter.compose(); }
+    this.painter.tick(4);
     if (this.follow && this.sel?.type === 'agent' && w.alive[this.sel.i]) {
       const i = this.sel.i, u = w.ax[i] / GW, v = w.ay[i] / GH;
       if (this.view === '2d') { let du = u - this.map.cx; du -= Math.round(du); this.map.cx += du * Math.min(1, dt * 4); this.map.cy += (v - this.map.cy) * Math.min(1, dt * 4); this.map.clampView(); }

@@ -1,0 +1,22 @@
+const { chromium } = require('playwright'); const path = require('path');
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 1440, height: 880 } });
+  p.on('pageerror', e => console.log('pageerror', e.message, (e.stack || '').split('\n')[1]));
+  await p.route('**/three.min.js', r => r.fulfill({ path: path.resolve('node_modules/three/build/three.min.js'), contentType: 'application/javascript' }));
+  await p.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
+  await p.addInitScript(() => { window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); }).observe({ entryTypes: ['longtask'] }); });
+  await p.goto('file://' + path.resolve('dist/play.html'));
+  await p.waitForTimeout(800);
+  await p.click('#g-empty');
+  await p.evaluate(() => { app.primordialSoup(); app.setSpeed(5); document.querySelector('[data-layer=plates]').click(); });
+  await p.screenshot({ path: '/tmp/claude-0/shots/30-drift-0.png' });
+  await p.evaluate(() => { window.__long = []; });
+  await p.waitForTimeout(12000);
+  const r = await p.evaluate(() => ({ years: (app.world.years / 1e6).toFixed(0) + ' Ma', drifts: app.world.driftVersion, long: window.__long.length, max: Math.round(Math.max(0, ...window.__long)), over100: window.__long.filter((x) => x > 100).length }));
+  console.log(JSON.stringify(r));
+  await p.evaluate(() => { for (let i = 0; i < 700; i++) app.world.step(); app.painter.compose(); });
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: '/tmp/claude-0/shots/31-drift-1.png' });
+  await b.close();
+})();
