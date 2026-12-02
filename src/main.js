@@ -25,7 +25,7 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
   return e;
 }
-export const VERSION = '1.3', VERSION_NAME = 'Deriva';
+export const VERSION = '1.3.1', VERSION_NAME = 'Deriva';
 const SPEEDS = { 1: 3, 2: 8, 3: 16, 4: 32, 5: 64 };
 const KIND_DESC = {
   micro: 'Uma célula simples que absorve matéria orgânica dissolvida e um pouco de energia química. O ponto de partida mais versátil.',
@@ -434,7 +434,13 @@ class App {
     $$('#viewseg button').forEach((b) => b.onclick = () => { if (b.dataset.view === 'ground' && this.view === 'ground') return; this.setView(b.dataset.view); });
     $$('#layerseg2 button').forEach((b) => b.onclick = () => { const k = b.dataset.layer; this.layers[k] = !this.layers[k]; b.classList.toggle('on', this.layers[k]); this.sfx('ui', { pitch: this.layers[k] ? 1.2 : 0.9 }); });
     $$('#layerseg button').forEach((b) => b.onclick = () => { const k = b.dataset.layer; this.layers[k] = !this.layers[k]; b.classList.toggle('on', this.layers[k]); this.sfx('ui', { pitch: this.layers[k] ? 1.2 : 0.9 }); });
-    $('#sound-btn').onclick = () => { $('#mixer').hidden = !$('#mixer').hidden; this.sfx('panel', { open: !$('#mixer').hidden }); };
+    const setMixer = (open) => { $('#mixer').hidden = !open; $('#sound-btn').classList.toggle('on', open); this.sfx('panel', { open }); };
+    $('#sound-btn').onclick = (e) => { e.stopPropagation(); setMixer($('#mixer').hidden); };
+    $('#mixer-x').onclick = () => setMixer(false);
+    // toque fora do painel fecha
+    document.addEventListener('pointerdown', (e) => { if (!$('#mixer').hidden && !e.target.closest('#mixer, #sound-btn')) setMixer(false); });
+    const spec = $('#m-spec'); spec.checked = LS.get('tp.specChime', true); this.audio.quietSpeciation = !spec.checked;
+    spec.onchange = () => { this.audio.quietSpeciation = !spec.checked; LS.set('tp.specChime', spec.checked); };
     for (const k of ['master', 'music', 'amb', 'sfx', 'ui']) {
       const el = $('#m-' + k);
       el.value = Math.round((LS.get('tp.mix', {})[k] ?? this.audio.levels[k]) * 100);

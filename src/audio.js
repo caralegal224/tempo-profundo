@@ -50,7 +50,7 @@ export class AudioEngine {
     // ruídos base
     this.noise = { white: this.makeNoise('white'), pink: this.makeNoise('pink'), brown: this.makeNoise('brown') };
     this.distCurve = this.makeDistCurve(18);
-    this.crackle = this.makeCrackle(4, 90, 3000, 9000); this.debris = this.makeCrackle(6, 30, 500, 3500);
+    this.crackle = this.makeCrackle(4, 55, 2500, 0); this.debris = this.makeCrackle(6, 30, 500, 3500);
     this.buildDrone(); this.buildOcean(); this.buildWind(); this.buildDeep(); this.buildFizz();
     this.ready = true;
     this.nextNote = ctx.currentTime + 2; this.nextChord = ctx.currentTime + 0.1; this.nextChirp = ctx.currentTime + 1; this.nextGrain = ctx.currentTime; this.nextWave = ctx.currentTime; this.nextGust = ctx.currentTime;
@@ -95,8 +95,8 @@ export class AudioEngine {
       const count = Math.floor(sec * perSec * (0.8 + Math.random() * 0.4));
       for (let k = 0; k < count; k++) {
         const at = Math.floor(Math.random() * (n - sr * 0.05)), len = Math.floor(sr * (0.003 + Math.random() * 0.02));
-        const f = f0 + Math.random() * (f1 - f0), amp = 0.3 + Math.random() * 0.7, ph = Math.random() * 6.28;
-        for (let i = 0; i < len; i++) d[at + i] += Math.sin(ph + i * f * 6.283 / sr) * (Math.random() * 0.6 + 0.4) * amp * Math.exp(-i / (len * 0.25));
+        const a = Math.min(0.95, f0 / sr * 6.283), amp = 0.3 + Math.random() * 0.7; let lp = 0;
+        for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * a; d[at + i] += lp * amp * Math.exp(-i / (len * 0.2)); }
       }
     }
     return b;
@@ -106,8 +106,9 @@ export class AudioEngine {
     const ctx = this.ctx;
     this.fizz = ctx.createGain(); this.fizz.gain.value = 0; this.fizz.connect(this.amb);
     const s = ctx.createBufferSource(); s.buffer = this.crackle; s.loop = true;
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
-    s.connect(hp).connect(this.fizz); s.start();
+    const hp = ctx.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1400; hp.Q.value = 0.5;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500;
+    s.connect(hp).connect(lp).connect(this.fizz); s.start();
   }
 
   // limita vozes simultâneas: sons de ambiente/interface são descartados quando o áudio está cheio
@@ -266,7 +267,7 @@ export class AudioEngine {
     // biofonia microbiana: grãos efervescentes
     if (!paused) {
       const microLvl = Math.min(1, s.micro * 0.0004) * (0.3 + near);
-      this.fizz.gain.setTargetAtTime(microLvl * 0.22, t, 0.8);
+      this.fizz.gain.setTargetAtTime(microLvl * 0.07, t, 0.8);
       // cantos de animais
       const anRate = Math.min(3.2, s.animals * 0.003) * (0.25 + near * 1.3) * Math.min(1.6, 0.6 + s.speed * 0.15);
       if (anRate > 0.02 && t > this.nextChirp && s.animalVoices.length) {
@@ -398,14 +399,17 @@ export class AudioEngine {
   stinger(kind, data = {}) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const ctx = this.ctx, t = ctx.currentTime + 0.03;
-    const gap = { speciation: 1.4, extinction: 1.2, ui: 0.05, hover: 0.09, sculpt: 0.15 }[kind] ?? 0;
+    const gap = { speciation: 12, extinction: 1.2, ui: 0.05, hover: 0.09, sculpt: 0.15 }[kind] ?? 0;
     if (gap && this.lastStinger[kind] && t - this.lastStinger[kind] < gap) return;
     this.lastStinger[kind] = t;
     const N = (d, o = 2) => mtof(this.scaleNote(d, o));
     switch (kind) {
       case 'speciation': {
+        if (this.quietSpeciation) break;
+        // tom suave de madeira, raro (no máximo a cada 12 s)
         const d = Math.floor(Math.random() * 5);
-        this.bell(N(d, 3), t, 0.05, { pan: -0.3, bus: this.sfx }); this.bell(N(d + 2, 3), t + 0.16, 0.04, { pan: 0.3, bus: this.sfx });
+        this.bell(N(d, 2), t, 0.035, { pan: -0.2, bus: this.sfx, ratio: 1, index: 0.5, long: 1.6, dry: true });
+        this.bell(N(d + 2, 2), t + 0.2, 0.028, { pan: 0.2, bus: this.sfx, ratio: 1, index: 0.5, long: 1.6, dry: true });
         break;
       }
       case 'innovation': {

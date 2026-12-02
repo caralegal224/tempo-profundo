@@ -21,7 +21,13 @@ Cada versão menor tem um **nome** e uma lista dividida em três partes: **Adiç
 
 ## Histórico
 
-### 1.3 — Deriva *(atual)*
+### 1.3.1 — correção *(atual)*
+**Mudanças**
+- Fim do som de "gotas de vidro" constante: a efervescência dos micróbios virou um chiado suave de ruído (sem altura definida) e bem mais baixo.
+- O toque de nova espécie ficou mais grave e discreto, soa no máximo a cada 12 segundos e pode ser desligado no painel de som.
+- No celular, o painel de som abria atrás do console do tempo e não dava para fechar. Agora abre para cima, tem botão de fechar e fecha ao tocar fora dele.
+
+### 1.3 — Deriva
 **Adições**
 - **Tectônica de placas:** de 6 a 12 placas giram sobre o planeta. Colisões erguem cordilheiras, as fendas abrem novos oceanos com dorsais e os seres vivos viajam com a sua placa. A cada ~40° de giro as placas se reorganizam, num ciclo de supercontinentes.
 - **Continentes com nome:** cada massa de terra recebe um nome, que é herdado enquanto ela existir. A crônica registra quando um continente se parte e quando nasce um supercontinente ("Pan-").

@@ -187,7 +187,7 @@ details.genes[open] summary::after { content: "–"; }
 body.insp-open #topright { right: 388px; }
 #layers { display: flex; flex-direction: column; gap: 4px; padding: 8px; }
 #layers .seg button { min-width: 38px; }
-#mixer { position: absolute; top: 46px; right: 0; width: 240px; padding: 14px; display: grid; gap: 10px; }
+#mixer { position: absolute; top: calc(100% + 8px); right: 0; width: 240px; padding: 14px; display: grid; gap: 10px; max-height: calc(100vh - 140px); overflow-y: auto; }
 
 /* crônica */
 #ticker { position: fixed; z-index: 9; left: 74px; bottom: 102px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; max-width: min(520px, calc(100vw - 100px)); }
@@ -261,7 +261,8 @@ table.sp .liv { color: var(--lichen); }
 #plate { transition: left .2s ease; }
 #plate h1 { font-size: 18px; }
   #plate .stats { gap: 4px 10px; }
-  #topright { top: auto; bottom: 132px; }
+  #topright { top: auto; bottom: 132px; z-index: 14; }
+  #mixer { top: auto; bottom: calc(100% + 8px); max-height: 55vh; }
   body.insp-open #topright { right: 14px; }
   #atlas .split { grid-template-columns: 1fr; grid-template-rows: 40% 60%; }
   #ticker { bottom: 136px; }
@@ -310,12 +311,13 @@ table.sp .liv { color: var(--lichen); }
     <div class="seg"><button id="sound-btn" title="Som">Som</button></div>
   </div>
   <div class="panel" id="mixer" hidden>
-    <div class="label">Mixagem</div>
+    <div class="row" style="justify-content:space-between"><span class="label">Mixagem</span><button class="x" id="mixer-x" aria-label="Fechar mixagem">×</button></div>
     <div class="field"><div class="top"><span>Geral</span><span id="mv-master">80</span></div><input type="range" id="m-master" min="0" max="100" value="80"></div>
     <div class="field"><div class="top"><span>Música</span><span id="mv-music">70</span></div><input type="range" id="m-music" min="0" max="100" value="70"></div>
     <div class="field"><div class="top"><span>Ambiente e fauna</span><span id="mv-amb">80</span></div><input type="range" id="m-amb" min="0" max="100" value="80"></div>
     <div class="field"><div class="top"><span>Eventos</span><span id="mv-sfx">85</span></div><input type="range" id="m-sfx" min="0" max="100" value="85"></div>
     <div class="field"><div class="top"><span>Interface</span><span id="mv-ui">60</span></div><input type="range" id="m-ui" min="0" max="100" value="60"></div>
+    <label class="row" style="gap:8px;font-size:13px"><input type="checkbox" id="m-spec" checked> Toque ao surgir nova espécie</label>
     <button class="btn small" id="mute-btn">Silenciar</button>
   </div>
 </div>
