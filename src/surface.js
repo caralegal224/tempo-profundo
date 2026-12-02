@@ -192,7 +192,7 @@ export class SurfacePainter {
       const cs = [[y0 * GW + xa, (1 - tx) * (1 - ty)], [y0 * GW + xb, tx * (1 - ty)], [yb * GW + xa, (1 - tx) * ty], [yb * GW + xb, tx * ty]];
       for (const [c, f] of cs) { const k = wt * f; R[c] += sp.color[0] * k; Gc[c] += sp.color[1] * k; B[c] += sp.color[2] * k; W[c] += k; }
     }
-    const OW = 640, OH = 320;
+    const OW = 448, OH = 224;
     if (!this.ov) { this.ov = document.createElement('canvas'); this.ov.width = OW; this.ov.height = OH; this.ovImg = this.ov.getContext('2d').createImageData(OW, OH); }
     const d = this.ovImg.data, H = this.H, sea = w.sea, n = this.noise;
     if (!this.dither) { this.dither = new Float32Array(OW * OH); for (let y = 0; y < OH; y++) for (let x = 0; x < OW; x++) { const [X, Y, Z] = lonLatToXYZ((x + 0.5) / OW, (y + 0.5) / OH); this.dither[y * OW + x] = n.fbm(X * 14, Y * 14, Z * 14, 4); } }
@@ -207,7 +207,7 @@ export class SurfacePainter {
       const fy = (y + 0.5) / OH * GH - 0.5;
       for (let x = 0; x < OW; x++) {
         const fx = (x + 0.5) / OW * GW - 0.5;
-        const hp = H[(y * 2) * SW + x * 2];
+        const hp = H[Math.floor((y + 0.5) * SH / OH) * SW + Math.floor((x + 0.5) * SW / OW)];
         const land = hp > sea;
         const dn = dith[y * OW + x];
         // temperatura local corrigida pela altitude do pixel

@@ -21,7 +21,27 @@ Cada versão menor tem um **nome** e uma lista dividida em três partes: **Adiç
 
 ## Histórico
 
-### 1.3.1 — correção *(atual)*
+### 1.4 — Simbiose *(atual)*
+**Adições**
+- **Endossimbiose:** um micróbio predador pode engolir uma presa de outro metabolismo e passar a carregá-la por dentro, como as mitocôndrias e os cloroplastos. Surge a **célula eucariótica**: mais eficiente e capaz de formar corpos grandes. Antes dela, a multicelularidade fica limitada a colônias pequenas. A primeira endossimbiose é um marco na crônica.
+- **Mutualismo:** espécies com metabolismos complementares trocam energia quando vivem juntas (líquens, corais). Aparecem na teia alimentar como linhas verdes tracejadas.
+- **Parasitismo:** parasitas sugam hospedeiros maiores sem matá-los de uma vez (sanguessugas, carrapatos, protozoários parasitas). Aparecem na teia como linhas roxas pontilhadas.
+- Três genes novos no grupo **Simbiose** (Endossimbiontes, Mutualismo, Parasitismo) e três inovações com clados próprios (Eucaryo-, Symbio-, Parasito-). O inspetor mostra o tipo de célula, os parceiros e os hospedeiros.
+- Novos nomes: *socius*, *parasiticus*, coral, sanguessuga, carrapato, protozoário-parasita.
+
+**Melhorias**
+- **Ritmo de jogo:** nascimentos e mortes seguem o tempo real, como a evolução já seguia. Em horas e dias quase nada muda (antes, dez espécies sumiam "numa hora"), e o ciclo completo de vida e morte vale a partir de ~10 mil anos por passo. Novas espécies só surgem em tempo geológico.
+- **Diversidade e complexidade:** cada faixa de tamanho tem a sua cota de espaço (os seres grandes não são mais expulsos pelos micróbios), corpos grandes aguentam melhor o calor e o frio, e há um leve viés evolutivo para mais complexidade. Em testes de 4,5 bilhões de anos a partir de um único micróbio surgiram dezenas de espécies de plantas, animais e fungos, mais de 40 espécies com mais de 1 cm e organismos de até ~1,5 m.
+- Solo úmido mais fértil (facilita a conquista da terra firme).
+- **Desempenho:** criaturas do mapa desenhadas uma vez e carimbadas (de 45 ms para menos de 1 ms por quadro com zoom), pontos agrupados por espécie, camada viva da superfície mais leve, globo 3D atualizado com menos frequência e pontos de retorno da máquina do tempo limitados a ~1 por segundo.
+
+**Mudanças**
+- Estações do ano só existem com passos menores que um mês (com passos de um ano a fase "congelava" num verão ou inverno eterno e causava extinções).
+- A longevidade de cada indivíduo é sorteada ao nascer, não a cada passo.
+- A crônica não anuncia mais cada reorganização de placas, e no máximo um supercontinente a cada 300 Ma.
+- Seres criados como Planta, Fungo ou Animal já nascem eucarióticos. Micro-organismos e Anômalos começam procarióticos.
+
+### 1.3.1 — correção
 **Mudanças**
 - Fim do som de "gotas de vidro" constante: a efervescência dos micróbios virou um chiado suave de ruído (sem altura definida) e bem mais baixo.
 - O toque de nova espécie ficou mais grave e discreto, soa no máximo a cada 12 segundos e pode ser desligado no painel de som.
@@ -95,7 +115,7 @@ Os nomes e conteúdos abaixo são uma proposta e podem mudar a qualquer momento.
 |---|---|---|
 | ~~1.2~~ | ~~Teia Alimentar~~ | Lançada |
 | ~~1.3~~ | ~~Deriva~~ | Lançada |
-| 1.4 | Simbiose | Endossimbiose, líquens, parasitismo e mutualismo como eventos evolutivos |
+| ~~1.4~~ | ~~Simbiose~~ | Lançada |
 | **1.5** | Arquivo | Salvar e carregar partidas inteiras; exportar e importar o Cofre da Vida · **envio ao GitHub** |
 | 1.6 | Biomas | Biomas emergentes (florestas, recifes, desertos) com efeito no clima e no som |
 | 1.7 | Comportamento | Bandos, migração, territórios e cuidado parental |

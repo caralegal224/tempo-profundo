@@ -232,6 +232,9 @@ export class View3D {
 
   updateOrganisms(opts, d) {
     const w = this.world;
+    this._orgT = (this._orgT || 0) + 1;
+    if (d > 1.35 && this._orgT % 7 !== 0 && this._orgCount === w.count) return;
+    this._orgCount = w.count;
     const showInst = d < 2.6;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qh = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), upV = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
     const counts = { micro: 0, plant: 0, fungus: 0, animal: 0, xeno: 0 };

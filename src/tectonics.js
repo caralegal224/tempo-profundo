@@ -196,7 +196,7 @@ export class Tectonics {
     w.vents = [...this.hotspots, ...bv];
     this.job = null; this.version++; this.boundary = null;
     // giraram demais: o mapa atual vira a nova base e nasce um novo arranjo de placas
-    if (Math.max(...this.plates.map((p) => Math.abs(p.angle))) * 180 / Math.PI > REBASE_DEG) { this.rebase(); w.addLog('marco', 'As placas tectônicas se reorganizam: abrem-se novos riftes.'); }
+    if (Math.max(...this.plates.map((p) => Math.abs(p.angle))) * 180 / Math.PI > REBASE_DEG) this.rebase();
     w.elevVersion++; w.driftVersion = (w.driftVersion || 0) + 1;
     w.rebuildGrid(); w.updateClimate();
     this.identifyContinents(false);
@@ -241,7 +241,9 @@ export class Tectonics {
       const share = c.n / totalLand;
       let name;
       const merged = [...votes.keys()].filter((p) => votes.get(p) > 8).length;
-      if (!first && share > 0.72 && merged >= 2 && !prev.find((p) => p.super)) {
+      const cool = w.years - (this.lastSuper ?? -1e12) > 3e8; // no máximo um supercontinente anunciado a cada 300 Ma
+      if (!first && share > 0.72 && merged >= 2 && !prev.find((p) => p.super) && cool) {
+        this.lastSuper = w.years;
         name = this.makeName('Pan');
         w.addLog('marco', `Os continentes se fundem: nasce o supercontinente ${name}.`);
         w.emit('milestone', 'supercontinent');

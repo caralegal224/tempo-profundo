@@ -25,6 +25,9 @@ export const GENES = [
   { key: 'xeno', label: 'Xenobiologia', hint: 'Bioquímica exótica: litotrofia, formas cristalinas.' },
   { key: 'diet', label: 'Dieta', hint: '0 herbívoro (pasta produtores) · 1 carnívoro (caça consumidores).' },
   { key: 'camo', label: 'Camuflagem', hint: 'Dificulta ser encontrado por predadores.' },
+  { key: 'endo', label: 'Endossimbiontes', hint: 'Organelas vindas de um ser engolido (como mitocôndrias). Liberam células grandes e corpos complexos.' },
+  { key: 'symb', label: 'Mutualismo', hint: 'Troca energia e nutrientes com parceiros de outra espécie (líquens, corais).' },
+  { key: 'paras', label: 'Parasitismo', hint: 'Suga energia de hospedeiros maiores sem matá-los.' },
 ];
 export const NG = GENES.length;
 export const G = Object.fromEntries(GENES.map((g, i) => [g.key, i]));
@@ -48,6 +51,9 @@ export const INNOV = [
   { key: 'xtol', gene: G.ttol, th: 0.72, name: 'Extremofilia', root: 'Extrem' },
   { key: 'xeno', gene: G.xeno, th: 0.6, name: 'Bioquímica exótica', root: 'Xen' },
   { key: 'camo', gene: G.camo, th: 0.6, name: 'Camuflagem', root: 'Crypt' },
+  { key: 'endo', gene: G.endo, th: 0.5, name: 'Célula eucariótica', root: 'Eucaryo' },
+  { key: 'symb', gene: G.symb, th: 0.6, name: 'Mutualismo', root: 'Symbio' },
+  { key: 'paras', gene: G.paras, th: 0.6, name: 'Parasitismo', root: 'Parasito' },
 ];
 export const INNOV_BY_KEY = Object.fromEntries(INNOV.map((d) => [d.key, d]));
 
@@ -93,23 +99,25 @@ export const tempOpt = (v) => -40 + 120 * v;
 export const tempTol = (v) => 3 + 45 * v;
 
 // limite de tamanho imposto pela organização celular
-export const sizeCap = (multi) => 0.2 + multi * 0.9;
+// procariontes ficam pequenos; com endossimbiontes (eucariontes) a multicelularidade libera corpos grandes
+export const sizeCap = (multi, endo = 1) => 0.2 + endo * 0.08 + multi * 0.9 * (0.3 + 0.7 * endo);
 
 export function phenotype(g, out = {}) {
   const ph = g[G.photo], ch = g[G.chemo], pr = g[G.pred], sa = g[G.sapro];
   const sum = ph + ch + pr + sa + 0.15;
   // especialistas são mais eficientes que generalistas
-  const mb = 1 + g[G.multi] * 0.25; // divisão de trabalho entre tecidos
+  const mb = (1 + g[G.multi] * 0.25) * (1 + g[G.endo] * 0.18); // divisão de trabalho entre tecidos; organelas
   out.ePhoto = ph * (0.35 + 0.65 * ph / sum) * mb;
   out.eChemo = ch * (0.35 + 0.65 * ch / sum) * mb;
   out.ePred = pr * (0.35 + 0.65 * pr / sum) * mb;
   out.eSapro = sa * (0.35 + 0.65 * sa / sum) * mb;
   out.size = g[G.size];
   out.tempo = lerp(1.5, 0.32, g[G.size]); // ritmo metabólico por massa (Kleiber)
-  const over = Math.max(0, g[G.size] - sizeCap(g[G.multi]));
+  const over = Math.max(0, g[G.size] - sizeCap(g[G.multi], g[G.endo]));
   out.basal = 0.007 + over * 1.6 + g[G.multi] * 0.008;
   out.moveCost = g[G.motil] * (0.012 + g[G.armor] * 0.02) * (0.6 + g[G.size] * 0.6);
-  out.upkeep = g[G.sense] * 0.006 + g[G.armor] * 0.008 + g[G.toxin] * 0.007 + g[G.limbs] * 0.004 + g[G.branch] * 0.002 + g[G.ttol] * 0.006 + g[G.camo] * 0.004;
+  out.upkeep = g[G.sense] * 0.006 + g[G.armor] * 0.008 + g[G.toxin] * 0.007 + g[G.limbs] * 0.004 + g[G.branch] * 0.002 + g[G.ttol] * 0.006 + g[G.camo] * 0.004 + g[G.symb] * 0.002 + g[G.paras] * 0.005 + g[G.endo] * 0.002;
+  out.endo = g[G.endo]; out.symb = g[G.symb]; out.paras = g[G.paras];
   out.diet = g[G.diet];
   out.camo = g[G.camo];
   out.speed = g[G.motil] * (0.35 + g[G.limbs] * 0.5 + g[G.symm] * 0.2) * (0.6 + g[G.size] * 0.7);
@@ -154,8 +162,11 @@ export function geneDistance(a, b) {
 
 export function mutate(g, rate, scale, rng) {
   for (let i = 0; i < NG; i++) {
+    if (i === G.endo) continue; // organelas não surgem por mutação: só por endossimbiose
     if (rng.next() < rate * 4) {
-      let v = g[i] + rng.gauss() * 0.024 * scale;
+      // leve viés para mais complexidade (a "parede" da simplicidade mínima empurra a média para cima)
+      const bias = (i === G.multi || i === G.size || i === G.sense) && scale > 0.4 ? 0.12 : 0;
+      let v = g[i] + (rng.gauss() + bias) * 0.024 * scale;
       if (i === G.hue) v = fract(v);
       g[i] = clamp(v);
     }
@@ -163,7 +174,7 @@ export function mutate(g, rate, scale, rng) {
   // macro-mutação rara (duplicação gênica, simbiose)
   if (rng.next() < rate * 0.02 * scale) {
     const i = Math.floor(rng.next() * NG);
-    if (i !== G.hue) g[i] = clamp(g[i] + (rng.next() - 0.4) * 0.25);
+    if (i !== G.hue && i !== G.endo) g[i] = clamp(g[i] + (rng.next() - 0.4) * 0.25);
   }
 }
 
@@ -173,7 +184,7 @@ export function presetGenome(kind, planet) {
   const set = (o) => { for (const k in o) g[G[k]] = o[k]; };
   const t = planet ? clamp((planet.baseTemp + 40) / 120) : 0.45;
   set({ size: 0.06, multi: 0.04, photo: 0.1, chemo: 0.1, pred: 0.05, sapro: 0.2, motil: 0.15, sense: 0.05, armor: 0.05,
-    topt: t, ttol: 0.35, terra: 0.03, fecund: 0.6, mut: 0.4, hue: Math.random(), pattern: 0.4, limbs: 0.05, branch: 0.05, symm: 0.1, toxin: 0.02, xeno: 0.02, diet: 0.3, camo: 0.05 });
+    topt: t, ttol: 0.35, terra: 0.03, fecund: 0.6, mut: 0.4, hue: Math.random(), pattern: 0.4, limbs: 0.05, branch: 0.05, symm: 0.1, toxin: 0.02, xeno: 0.02, diet: 0.3, camo: 0.05, endo: kind === 'plant' || kind === 'fungus' || kind === 'animal' ? 1 : 0, symb: 0.05, paras: 0.02 });
   if (kind === 'micro') set({ sapro: 0.45, chemo: 0.25, photo: 0.15, motil: 0.25, size: 0.04, ttol: 0.45 });
   if (kind === 'plant') set({ photo: 0.55, sapro: 0.05, chemo: 0.02, motil: 0.04, branch: 0.18, multi: 0.16, size: 0.1 });
   if (kind === 'fungus') set({ sapro: 0.62, photo: 0.02, chemo: 0.04, motil: 0.03, branch: 0.3, multi: 0.2, size: 0.09, hue: 0.1 });
@@ -200,5 +211,8 @@ export function upgradeGenome(arr) {
   g.set(Array.from(arr).slice(0, NG));
   if (arr.length <= G.diet) g[G.diet] = arr[G.pred] > 0.3 ? 0.6 : 0.3;
   if (arr.length <= G.camo) g[G.camo] = 0.05;
+  if (arr.length <= G.endo) g[G.endo] = arr[G.multi] > 0.38 || arr[G.size] > 0.3 ? 1 : 0;
+  if (arr.length <= G.symb) g[G.symb] = 0.05;
+  if (arr.length <= G.paras) g[G.paras] = 0.02;
   return g;
 }

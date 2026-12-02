@@ -205,25 +205,67 @@ export class Map2D {
     const detail = cellPx > 22 ? 2 : cellPx > 9 ? 1 : 0;
     const P = w.P, GEN = w.GEN;
     const W = this.W, H = this.H;
-    const lerpK = opts.interp;
-    for (let i = 0; i < MAX; i++) {
-      if (!w.alive[i]) continue;
-      const sp = w.species[w.asp[i]];
-      if (opts.filterSpecies >= 0 && w.asp[i] !== opts.filterSpecies) continue;
-      const [x, y] = this.toScreen(w.ax[i] / GW, w.ay[i] / GH);
-      if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
-      const o = i * NP;
-      const size = P[o + P_.size];
-      const c = sp.color;
-      const col = `rgb(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0})`;
-      if (detail === 0) {
-        const r = 0.8 + size * 2.2;
-        ctx.fillStyle = col; ctx.fillRect(x - r / 2, y - r / 2, r, r);
-        continue;
+    // transformação mundo->tela feita inline (sem alocar arrays por organismo)
+    const kx = SW * s, ky = SH * s, cx = this.cx, cy = this.cy, hw = W / 2, hh = H / 2;
+    const css = (sp) => { const c = sp.color; const k = c[0] + ',' + c[1] + ',' + c[2]; if (sp._cssKey !== k) { sp._cssKey = k; sp._css = `rgb(${c[0] * 255 | 0},${c[1] * 255 | 0},${c[2] * 255 | 0})`; } return sp._css; };
+    if (detail < 2) {
+      // pontos agrupados por espécie: uma troca de cor por espécie, não por organismo
+      const buckets = this._buckets || (this._buckets = new Map()); buckets.clear();
+      for (let i = 0; i < MAX; i++) {
+        if (!w.alive[i]) continue;
+        const sid = w.asp[i];
+        if (opts.filterSpecies >= 0 && sid !== opts.filterSpecies) continue;
+        let dx = w.ax[i] / GW - cx; dx -= Math.round(dx);
+        const x = hw + dx * kx, y = hh + (w.ay[i] / GH - cy) * ky;
+        if (x < -4 || x > W + 4 || y < -4 || y > H + 4) continue;
+        let a = buckets.get(sid); if (!a) buckets.set(sid, a = []);
+        a.push(x, y, 0.8 + P[i * NP + P_.size] * 2.2);
       }
-      const r = Math.min(26, (0.1 + size * 0.5) * cellPx * (detail === 2 ? 0.5 : 1.0));
-      const g = i * NG;
-      drawGlyph(ctx, sp.kind, x, y, r, w.ahead[i], col, GEN, g, detail, this.t + i);
+      const round = detail === 1, grow = round ? cellPx * 0.22 : 1;
+      for (const [sid, a] of buckets) {
+        ctx.fillStyle = css(w.species[sid]);
+        if (round) { // um único caminho por espécie com todos os círculos
+          ctx.beginPath();
+          for (let k = 0; k < a.length; k += 3) { const r = a[k + 2] * grow * 0.5; ctx.moveTo(a[k] + r, a[k + 1]); ctx.arc(a[k], a[k + 1], r, 0, 6.283); }
+          ctx.fill();
+        } else for (let k = 0; k < a.length; k += 3) { const r = a[k + 2]; ctx.fillRect(a[k] - r / 2, a[k + 1] - r / 2, r, r); }
+      }
+    } else {
+      // glifos pré-desenhados em sprites (por espécie, tamanho e quadro de animação)
+      const cache = this._sprites || (this._sprites = new Map());
+      if (cache.size > 2500) cache.clear();
+      const frame = Math.floor(this.t * 5) % 2, dpr = this.dpr;
+      let made = 0;
+      for (let i = 0; i < MAX; i++) {
+        if (!w.alive[i]) continue;
+        const sid = w.asp[i];
+        if (opts.filterSpecies >= 0 && sid !== opts.filterSpecies) continue;
+        let dx = w.ax[i] / GW - cx; dx -= Math.round(dx);
+        const x = hw + dx * kx, y = hh + (w.ay[i] / GH - cy) * ky;
+        if (x < -30 || x > W + 30 || y < -30 || y > H + 30) continue;
+        const sp = w.species[sid];
+        // tamanho em degraus por espécie: poucos sprites diferentes
+        const r = Math.min(26, (0.1 + sp.mean[0] * 0.5) * cellPx * (detail === 2 ? 0.5 : 1.0));
+        const rb = r < 2 ? Math.max(1, Math.round(r * 2) / 2) : Math.round(Math.pow(1.25, Math.round(Math.log(r) / Math.log(1.25))) * 2) / 2;
+        const col = css(sp), anim = sp.kind === 'animal' || sp.kind === 'micro';
+        const key = sid + '|' + rb + '|' + detail + '|' + (anim ? frame : 0) + '|' + sp._cssKey;
+        let spr = cache.get(key);
+        if (!spr && made >= 30) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, rb, 0, 6.283); ctx.fill(); continue; } // cria no máximo 30 por quadro
+        if (!spr) {
+          made++;
+          const sz = Math.ceil(rb * 7 + 6), c = document.createElement('canvas');
+          c.width = c.height = Math.ceil(sz * dpr);
+          const sctx = c.getContext('2d'); sctx.scale(dpr, dpr);
+          drawGlyph(sctx, sp.kind, sz / 2, sz / 2, rb, 0, col, sp.mean, 0, detail, frame * 0.31);
+          spr = { c, sz }; cache.set(key, spr);
+        }
+        if (sp.kind === 'animal') {
+          const h = w.ahead[i], co = Math.cos(h), si = Math.sin(h);
+          ctx.setTransform(dpr * co, dpr * si, -dpr * si, dpr * co, x * dpr, y * dpr);
+          ctx.drawImage(spr.c, -spr.sz / 2, -spr.sz / 2, spr.sz, spr.sz);
+        } else ctx.drawImage(spr.c, x - spr.sz / 2, y - spr.sz / 2, spr.sz, spr.sz);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     // seleção
     if (this.selected >= 0 && w.alive[this.selected]) {

@@ -6,8 +6,10 @@ import { Tectonics } from './tectonics.js';
 import { makeGenusName, makeEpithet, makeCommonName, cladeName } from './taxonomy.js';
 
 export const MAX = 4200;
-const NP = 24;
-const P_ = { pe: 0, ce: 1, re: 2, se: 3, size: 4, tempo: 5, basal: 6, move: 7, upkeep: 8, speed: 9, topt: 10, ttol: 11, terra: 12, life: 13, litter: 14, mut: 15, disp: 16, def: 17, sense: 18, motil: 19, toxin: 20, fec: 21, diet: 22, camo: 23 };
+const SIZE_SHARE = [0.32, 0.2, 0.18, 0.16, 0.14];
+const sizeClass = (s) => (s < 0.15 ? 0 : s < 0.3 ? 1 : s < 0.5 ? 2 : s < 0.68 ? 3 : 4);
+const NP = 27;
+const P_ = { pe: 0, ce: 1, re: 2, se: 3, size: 4, tempo: 5, basal: 6, move: 7, upkeep: 8, speed: 9, topt: 10, ttol: 11, terra: 12, life: 13, litter: 14, mut: 15, disp: 16, def: 17, sense: 18, motil: 19, toxin: 20, fec: 21, diet: 22, camo: 23, endo: 24, symb: 25, paras: 26 };
 
 // Cada passo pode conter subpassos internos; a evolução acompanha o tempo geológico de cada subpasso.
 export const TIME_SCALES = [
@@ -95,7 +97,7 @@ export class World {
     for (let i = 0; i < this.nutr.length; i++) { this.nutr[i] = this.nutCap[i]; this.org[i] = this.land[i] ? 0.1 : 0.7 + 1.6 * Math.exp(-this.depth[i] * 4) + this.vent[i] * 1.5; }
     this.flags = {};
     this.popWindow = [];
-    this.feeding = new Map(); this.detFlux = new Map(); this.web = { edges: [] };
+    this.feeding = new Map(); this.detFlux = new Map(); this.mutual = new Map(); this.parasit = new Map(); this.web = { edges: [], mutual: [], parasit: [] };
     this.lastSnapElev = null;
     this.updateClimate();
   }
@@ -147,7 +149,7 @@ export class World {
         this.baseT[i] = T;
         // nutrientes: plataformas costeiras e ressurgências ricas; oceano profundo pobre
         let cap;
-        if (this.land[i]) cap = 0.04 + 0.3 * this.moist[i];
+        if (this.land[i]) cap = 0.06 + 0.42 * this.moist[i];
         else cap = 0.06 + 0.8 * Math.exp(-this.depth[i] * 6) + (Math.abs(lat) > 0.9 ? 0.12 : 0);
         this.nutCap[i] = cap;
         this.vent[i] = 0;
@@ -184,7 +186,8 @@ export class World {
     const bright = this.years / 1e9 * 0.08; // estrela clareia com a idade
     this.tempOffset = dT + this.tempDrift + bright * 11;
     this.ash = clamp(ash, 0, 0.95); this.uv = uv;
-    const seasonAmp = sc.years <= 1 ? p.tilt / 23.4 * 13 : 0;
+    // estações só com passos menores que um mês (senão a fase "congela" num verão ou inverno eterno)
+    const seasonAmp = sc.years < 1 / 12 + 1e-6 ? p.tilt / 23.4 * 13 : 0;
     const sph = Math.sin(this.seasonPhase() * Math.PI * 2);
     const insol = clamp(Math.sqrt(p.insolation) * (st.lum < 0.1 ? 0.8 : 1), 0.3, 1.5);
     const trans = 1 / (1 + 0.12 * p.atmosphere);
@@ -228,7 +231,7 @@ export class World {
     P[o + P_.upkeep] = ph.upkeep; P[o + P_.speed] = ph.speed; P[o + P_.topt] = ph.topt; P[o + P_.ttol] = ph.ttol;
     P[o + P_.terra] = ph.terra; P[o + P_.life] = ph.lifespan; P[o + P_.litter] = ph.litter; P[o + P_.mut] = ph.mut;
     P[o + P_.disp] = ph.disperse; P[o + P_.def] = ph.defense; P[o + P_.sense] = g[G.sense]; P[o + P_.motil] = g[G.motil];
-    P[o + P_.toxin] = g[G.toxin]; P[o + P_.fec] = g[G.fecund]; P[o + P_.diet] = g[G.diet]; P[o + P_.camo] = g[G.camo];
+    P[o + P_.toxin] = g[G.toxin]; P[o + P_.fec] = g[G.fecund]; P[o + P_.diet] = g[G.diet]; P[o + P_.camo] = g[G.camo]; P[o + P_.endo] = g[G.endo]; P[o + P_.symb] = g[G.symb]; P[o + P_.paras] = g[G.paras];
   }
 
   kill(i, toDetritus = 1) {
@@ -377,6 +380,9 @@ export class World {
     this.tect.advance(dy);
     const geo = dy / 1e6; // fração de milhão de anos
     const evo = evoRate(dy);
+    // ritmo demográfico: em horas ou dias quase ninguém nasce ou morre; o ciclo completo vale a partir de ~10 mil anos
+    const bio = Math.max(0.0003, Math.min(1, Math.sqrt(dy / 1e4)));
+    this.bio = bio;
     this.evo = evo;
     // deriva climática (ciclos orbitais caóticos sem lua estabilizadora)
     this.tempDrift += this.rng.gauss() * 0.25 * Math.sqrt(geo) * this.planet.climateChaos - this.tempDrift * Math.min(0.3, 0.004 * geo);
@@ -386,14 +392,15 @@ export class World {
     const N = GW * GH;
     for (let i = 0; i < N; i++) {
       const dd = this.detr[i];
-      const dec = dd * 0.02;
+      const dec = dd * 0.02 * bio;
       this.detr[i] = dd - dec;
-      this.nutr[i] = Math.min(this.nutCap[i] + 0.8, this.nutr[i] + Math.max(0, this.nutCap[i] - this.nutr[i]) * 0.03 + dec * 0.4);
+      this.nutr[i] = Math.min(this.nutCap[i] + 0.8, this.nutr[i] + Math.max(0, this.nutCap[i] - this.nutr[i]) * 0.03 * bio + dec * 0.4);
       this.org[i] = Math.min(4, this.org[i] + dec * 0.2 + this.vent[i] * 0.002);
-      this.anom[i] *= 0.985;
+      this.anom[i] *= 1 - 0.015 * bio;
     }
     // listas por célula
     this.head.fill(-1); this.dens.fill(0); this.loadW.fill(0); this.chemoN.fill(0);
+    const classN = [0, 0, 0, 0, 0];
     const P = this.P, ax = this.ax, ay = this.ay;
     for (let i = 0; i < MAX; i++) {
       if (!this.alive[i]) continue;
@@ -402,6 +409,7 @@ export class World {
       const o = i * NP;
       if (P[o + P_.pe] > 0.02) { const w = 0.3 + P[o + P_.size]; this.loadW[c] += w * w; }
       if (P[o + P_.ce] > 0.02) this.chemoN[c]++;
+      classN[sizeClass(P[o + P_.size])]++;
     }
     const o2f = clamp(0.62 + this.o2 * 2.6, 0.62, 1.25);
     const oxyCap = 0.3 + this.o2 * 2.4;
@@ -422,7 +430,7 @@ export class World {
       // temperatura
       const T = this.temp[c], dT = Math.abs(T - P[o + P_.topt]), tol = P[o + P_.ttol];
       const ts = Math.max(0, dT - tol * 0.5) / (tol * 0.5 + 4);
-      const thermCost = ts * ts * 0.06;
+      const thermCost = ts * ts * 0.06 * (1 - size * 0.55); // corpos grandes têm inércia térmica
       let gain = 0;
       // fotossíntese (competição por luz: os maiores sombreiam)
       const pe = P[o + P_.pe];
@@ -449,7 +457,7 @@ export class World {
       }
       // predação e pastejo
       const re = P[o + P_.re];
-      if (re > 0.04 && this.aen[i] < 0.8 && rng.next() < 0.5 + P[o + P_.sense] * 0.5) {
+      if (re > 0.04 && this.aen[i] < 0.8 && rng.next() < (0.5 + P[o + P_.sense] * 0.5) * bio) {
         const diet = P[o + P_.diet], sense = P[o + P_.sense];
         let j = this.head[c], tries = 0, best = -1, bestV = 0, bestProd = false, bestGraze = false;
         while (j >= 0 && tries < 8) {
@@ -484,6 +492,7 @@ export class World {
               if (this.aen[best] <= 0) this.kill(best, 0.35);
             } else {
               got = (Math.max(0, this.aen[best]) * 0.7 + 0.32 + P[ob + P_.size] * 0.5) * digest * (0.5 + re * 1.4) * o2f;
+              this.tryEndosymbiosis(i, best, evo);
               this.kill(best, 0.35);
             }
             gain += got;
@@ -494,14 +503,49 @@ export class World {
           }
         }
       }
+      // mutualismo: parceiros de outra espécie com metabolismos complementares trocam energia
+      const sy = P[o + P_.symb];
+      if (sy > 0.25 && rng.next() < bio) {
+        const meProd = P[o + P_.pe] + P[o + P_.ce] > re + se;
+        let j = this.head[c], tries = 0;
+        while (j >= 0 && tries < 6) {
+          const oj = j * NP;
+          if (j !== i && this.asp[j] !== this.asp[i] && P[oj + P_.symb] > 0.25 && (P[oj + P_.pe] + P[oj + P_.ce] > P[oj + P_.re] + P[oj + P_.se]) !== meProd) {
+            const b = 0.03 * sy * P[oj + P_.symb];
+            gain += b / bio; this.aen[j] += b * 0.5;
+            const key = Math.min(this.asp[i], this.asp[j]) * 1e6 + Math.max(this.asp[i], this.asp[j]);
+            this.mutual.set(key, (this.mutual.get(key) || 0) + b);
+            break;
+          }
+          tries++; j = this.next[j];
+        }
+      }
+      // parasitismo: suga um hospedeiro maior sem matá-lo de uma vez
+      const pa = P[o + P_.paras];
+      if (pa > 0.4 && rng.next() < bio) {
+        let j = this.head[c], tries = 0;
+        while (j >= 0 && tries < 6) {
+          const oj = j * NP;
+          if (j !== i && this.asp[j] !== this.asp[i] && P[oj + P_.size] > size + 0.05 && this.aen[j] > 0.1) {
+            const d = Math.min(this.aen[j] - 0.05, 0.028 * pa * (1 - P[oj + P_.def] * 0.6) * (1 - P[oj + P_.paras] * 0.5));
+            if (d > 0) {
+              this.aen[j] -= d * 1.25; gain += d * 0.8 / bio;
+              const key = this.asp[i] * 1e6 + this.asp[j];
+              this.parasit.set(key, (this.parasit.get(key) || 0) + d);
+            }
+            break;
+          }
+          tries++; j = this.next[j];
+        }
+      }
       // custos
       const moving = P[o + P_.speed] > 0.02;
       let cost = P[o + P_.basal] + P[o + P_.upkeep] + (moving ? P[o + P_.move] : 0) + habCost + thermCost;
       if (P[o + P_.motil] > 0.25 || re > 0.2) cost += Math.max(0, size - oxyCap) * 0.5;
       const crowd = this.dens[c] - 7; if (crowd > 0) cost += crowd * 0.0035;
-      this.aen[i] += (gain - cost) * tempo;
-      this.aage[i] += tempo;
-      if (this.aen[i] <= 0 || this.aage[i] > P[o + P_.life] * (0.75 + 0.5 * rng.next()) || (ts > 1.6 && rng.next() < 0.1) || (uvKill > 0 && !(!land && this.depth[c] > 0.25) && rng.next() < uvKill * 0.08)) {
+      this.aen[i] += (gain - cost) * tempo * bio;
+      this.aage[i] += tempo * bio;
+      if (this.aen[i] <= 0 || this.aage[i] > P[o + P_.life] * (0.75 + 0.5 * ((this.aid[i] * 0.6180339887) % 1)) || (ts > 1.6 && rng.next() < 0.1 * bio) || (uvKill > 0 && !(!land && this.depth[c] > 0.25) && rng.next() < uvKill * 0.08 * bio)) {
         this.kill(i); continue;
       }
       // movimento
@@ -535,7 +579,9 @@ export class World {
         ax[i] = ((nx % GW) + GW) % GW; ay[i] = ny;
       }
       // reprodução
-      if (this.aen[i] >= 1 && rng.next() > (this.count / MAX - 0.8) * 5) {
+      // cada classe de tamanho tem a sua cota: micróbios velozes não expulsam os seres grandes
+      const sc = sizeClass(size);
+      if (this.aen[i] >= 1 && rng.next() < bio && rng.next() > (classN[sc] / (MAX * SIZE_SHARE[sc]) - 0.85) * 6 && rng.next() > (this.count / MAX - 0.93) * 14) {
         const n = P[o + P_.litter] | 0;
         const fec = P[o + P_.fec];
         const childE = this.aen[i] * 0.55 / n * (1.15 - fec * 0.35);
@@ -557,7 +603,8 @@ export class World {
     if (!this.flags.o2high && this.o2 > 0.12) { this.flags.o2high = 1; this.addLog('marco', 'O oxigênio passa de 12%. Corpos grandes e ativos tornam-se viáveis.'); this.emit('milestone', 'o2'); }
     if (this.stepN % 4 === 0) this.housekeeping();
     if (this.stepN % 5 === 0) this.sampleHistory();
-    if (this.stepN % 12 === 0) this.snapshot();
+    // pontos de retorno: a cada 12 subpassos, mas não mais que ~1 por segundo real (menos lixo na memória)
+    if (this.stepN % 12 === 0 && (performance.now() - (this.lastSnapT || 0) > 900 || this.stepN % 120 === 0)) { this.lastSnapT = performance.now(); this.snapshot(); }
   }
 
   housekeeping(noSpec = false) {
@@ -573,7 +620,8 @@ export class World {
       for (let k = 0; k < NG; k++) a[k] += this.GEN[o + k];
       const h = this.GEN[o + G.hue] * 6.283; a[NG] += Math.cos(h); a[NG + 1] += Math.sin(h);
     }
-    if (!noSpec && this.speciate(pop, sums)) return this.housekeeping(true);
+    // especiação exige tempo evolutivo (nada de espécies novas em horas ou dias)
+    if (!noSpec && (this.evo || 0) > 0.05 && this.speciate(pop, sums)) return this.housekeeping(true);
     let living = 0;
     for (let s = 0; s < ns; s++) {
       const sp = this.species[s];
@@ -640,7 +688,31 @@ export class World {
     }
     for (const s of sp) if (s.pop > 0) { const inn = inflow.get(s.id) || []; inn.sort((a, b) => b[1] - a[1]); s.prey = inn.slice(0, 6).map((x) => x[0]); s.detritivore = (this.detFlux.get(s.id) || 0) > 0.05; }
     edges.sort((a, b) => b.flux - a.flux);
-    this.web = { edges: edges.slice(0, 400) };
+    const decay = (m) => { const out = []; for (const [key, v] of m) { const nv = v * 0.85, a = Math.floor(key / 1e6), b = key - a * 1e6; if (nv < 0.01 || !sp[a] || !sp[b] || sp[a].pop === 0 || sp[b].pop === 0) m.delete(key); else { m.set(key, nv); out.push({ a, b, flux: nv }); } } return out.sort((x, y) => y.flux - x.flux).slice(0, 150); };
+    const mut = decay(this.mutual), par = decay(this.parasit);
+    for (const s of sp) if (s.pop > 0) { s.partners = []; s.hosts = []; }
+    for (const e of mut) { sp[e.a].partners.push(e.b); sp[e.b].partners.push(e.a); }
+    for (const e of par) sp[e.a].hosts.push(e.b);
+    this.web = { edges: edges.slice(0, 400), mutual: mut, parasit: par };
+  }
+
+  // Endossimbiose: um predador unicelular engole uma presa de outro metabolismo e ela passa a viver dentro dele
+  tryEndosymbiosis(i, prey, evo) {
+    const P = this.P, o = i * NP, ob = prey * NP;
+    if (P[o + P_.endo] > 0.5 || P[o + P_.size] > 0.35) return;
+    if (this.rng.next() > 0.0015 * evo) return;
+    const g = this.GEN.slice(i * NG, i * NG + NG), pg = this.GEN.subarray(prey * NG, prey * NG + NG);
+    // herda a melhor via energética da presa (como cloroplastos e mitocôndrias)
+    const best = [G.photo, G.chemo, G.sapro].sort((a, b) => pg[b] - pg[a])[0];
+    g[G.endo] = 1; g[best] = Math.max(g[best], pg[best] * 0.85); g[G.size] = Math.min(1, g[G.size] + 0.06);
+    this.setGenome(i, g);
+    const sp = this.species[this.asp[i]], ps = this.species[this.asp[prey]];
+    this.endoCount = (this.endoCount || 0) + 1;
+    if (!this.flags.endo) {
+      this.flags.endo = 1;
+      this.addLog('marco', `Endossimbiose: ${this.binomial(sp)} engoliu ${this.binomial(ps)} e não a digeriu. Surgem as primeiras células eucarióticas.`, sp.id);
+      this.emit('milestone', 'endo');
+    } else if (this.endoCount < 6) this.addLog('clado', `Nova endossimbiose: ${this.binomial(sp)} incorpora ${this.binomial(ps)}.`, sp.id);
   }
 
   // Especiação populacional: um grupo de membros que divergiu da média vira espécie-filha
@@ -744,7 +816,7 @@ export class World {
     const k = this.snapshots.indexOf(s);
     if (k >= 0) this.snapshots.length = k + 1;
     this.popWindow = [];
-    this.feeding = new Map(); this.detFlux = new Map();
+    this.feeding = new Map(); this.detFlux = new Map(); this.mutual = new Map(); this.parasit = new Map();
     this.updateClimate();
     this.housekeeping();
     this.emit('restored', s);

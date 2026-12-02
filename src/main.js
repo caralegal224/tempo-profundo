@@ -25,7 +25,7 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
   return e;
 }
-export const VERSION = '1.3.1', VERSION_NAME = 'Deriva';
+export const VERSION = '1.4', VERSION_NAME = 'Simbiose';
 const SPEEDS = { 1: 3, 2: 8, 3: 16, 4: 32, 5: 64 };
 const KIND_DESC = {
   micro: 'Uma célula simples que absorve matéria orgânica dissolvida e um pouco de energia química. O ponto de partida mais versátil.',
@@ -39,6 +39,7 @@ const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSO
 function trophicName(sp) {
   const tl = sp.tl || 1, m = sp.mean;
   if (tl < 1.3) return m[G.chemo] > m[G.photo] ? 'quimiossintetizante' : 'produtor';
+  if (m[G.paras] > 0.5 && (sp.hosts || []).length) return 'parasita';
   if (sp.detritivore && !(sp.prey || []).length) return 'decompositor';
   if (tl < 2.4) return m[G.diet] < 0.45 ? 'herbívoro' : 'consumidor primário';
   if (tl < 3.3) return 'predador';
@@ -816,7 +817,7 @@ class App {
     }
     body.append(h('div', { class: 'label' }, isAgent ? 'Traços (clique para adicionar ou remover)' : 'Traços da espécie'), chips);
     // genes
-    const groups = [['Metabolismo e dieta', ['photo', 'chemo', 'pred', 'sapro', 'diet']], ['Corpo e defesa', ['size', 'multi', 'motil', 'sense', 'armor', 'camo', 'limbs', 'branch', 'symm', 'toxin']], ['Ambiente', ['topt', 'ttol', 'terra']], ['Reprodução e aparência', ['fecund', 'mut', 'hue', 'pattern', 'xeno']]];
+    const groups = [['Metabolismo e dieta', ['photo', 'chemo', 'pred', 'sapro', 'diet']], ['Corpo e defesa', ['size', 'multi', 'motil', 'sense', 'armor', 'camo', 'limbs', 'branch', 'symm', 'toxin']], ['Simbiose', ['endo', 'symb', 'paras']], ['Ambiente', ['topt', 'ttol', 'terra']], ['Reprodução e aparência', ['fecund', 'mut', 'hue', 'pattern', 'xeno']]];
     for (const [title, keys] of groups) {
       const d = h('details', { class: 'genes' }, h('summary', { class: 'label' }, title));
       for (const k of keys) { const gi = G[k]; d.append(this.geneRow(gi, g[gi], (v) => { const ng = cloneG(g); ng[gi] = v; this.applyGenome(ng, [gi], true); })); }
@@ -853,6 +854,9 @@ class App {
       ['Alimenta-se de', diet], ['Temp. ideal', `${ph.topt.toFixed(0)} °C ±${(ph.ttol / 2).toFixed(0)}`],
       ['População estimada', fmtBig(sp.popReal || 0)], ['Simulados', `${fmtInt(sp.pop)} (pico ${fmtInt(sp.peak)})`],
       ['Nível trófico', sp.pop > 0 ? `${(sp.tl || 1).toFixed(1)} · ${trophicName(sp)}` : '—'], ['Come', (sp.prey || []).slice(0, 3).map((id) => w.species[id]?.common).filter(Boolean).join(', ') || (sp.detritivore ? 'matéria morta' : (sp.tl || 1) < 1.3 ? 'luz e minerais' : '—')],
+      ...((sp.partners || []).length ? [['Parceiros', [...new Set(sp.partners)].slice(0, 3).map((id) => w.species[id]?.common).filter(Boolean).join(', ')]] : []),
+      ...((sp.hosts || []).length ? [['Hospedeiros', [...new Set(sp.hosts)].slice(0, 3).map((id) => w.species[id]?.common).filter(Boolean).join(', ')]] : []),
+      ['Célula', g[G.endo] > 0.5 ? 'eucariótica' : 'procariótica'],
       ['Surgiu em', fmtYears(sp.born)], [sp.extinct != null ? 'Extinta em' : 'Estado', sp.extinct != null ? fmtYears(sp.extinct) : 'viva'],
     ];
     if (isAgent) {
@@ -972,6 +976,17 @@ class App {
     ctx.fillStyle = '#8e978c'; ctx.fillText('MATÉRIA MORTA', 8, detY + 4);
     ctx.strokeStyle = 'rgba(200,170,140,0.5)'; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(100, detY); ctx.lineTo(W - 10, detY); ctx.stroke(); ctx.setLineDash([]);
     const maxF = Math.max(0.1, ...w.web.edges.map((e) => e.flux));
+    // simbioses: mutualismo (verde, tracejado) e parasitismo (roxo)
+    const symLink = (list, color, dash) => {
+      ctx.setLineDash(dash);
+      for (const e of list || []) {
+        const a = pos.get(e.a), b = pos.get(e.b); if (!a || !b) continue;
+        const on = sel == null || e.a === sel || e.b === sel;
+        ctx.strokeStyle = color.replace('A', on ? '0.75' : '0.08'); ctx.lineWidth = on ? 1.6 : 0.8;
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo((a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 30, b[0], b[1]); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    };
     for (const e of w.web.edges) {
       const a = pos.get(e.prey), b = pos.get(e.pred); if (!a || !b) continue;
       const on = sel == null || e.pred === sel || e.prey === sel;
@@ -995,7 +1010,10 @@ class App {
       if (s.id === sel) { ctx.strokeStyle = '#e3a95e'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 4, 0, 6.283); ctx.stroke(); ctx.fillStyle = '#dedfcf'; ctx.font = 'italic 14px "EB Garamond", serif'; ctx.fillText(w.binomial(s), Math.min(W - 160, x + r + 8), y - 8); ctx.font = '10px "IBM Plex Mono", monospace'; }
       ctx.globalAlpha = 1;
     }
-    ctx.fillStyle = '#5b645c'; ctx.fillText('Setas implícitas: cada linha liga a presa (abaixo) ao consumidor (acima). Espessura = fluxo de energia recente.', 8, 14);
+    symLink(w.web.mutual, 'rgba(163,214,144,A)', [5, 4]);
+    symLink(w.web.parasit, 'rgba(196,130,230,A)', [2, 3]);
+    ctx.fillStyle = '#5b645c'; ctx.fillText('Cada linha liga a presa (abaixo) ao consumidor (acima); espessura = fluxo recente.', 8, 14);
+    ctx.fillStyle = 'rgba(163,214,144,0.9)'; ctx.fillText('— — mutualismo', W - 230, 14); ctx.fillStyle = 'rgba(196,130,230,0.9)'; ctx.fillText('· · parasitismo', W - 120, 14);
     cv.onclick = (e) => {
       const rc = cv.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top;
       let best = null, bd = 196;
